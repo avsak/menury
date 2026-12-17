@@ -34,3 +34,14 @@ npm run build      # сборка в dist/
 - `meals`: `breakfast`, `lunch`, `dinner` — для `often` и `try`.
 - `cookTime`: `fast` (до 20 мин), `hour` (до часа), `long` (дольше).
 - Необязательно: `cover: { "art": 0–14 | null, "color": 0–7 }`, `note`, `link`, `lastCookedAt: "YYYY-MM-DD"` или `daysSinceCooked`.
+
+Экспорт Menury (версия 2) также содержит журнал для статистики — каждое «Принято!»:
+
+```json
+"history": [
+  { "date": "2026-12-17", "tab": "dinner", "dishId": "…", "dishName": "Борщ" }
+]
+```
+
+- `tab`: `breakfast`, `lunch`, `dinner`, `treats`. На один день и вкладку — одна запись.
+- При «Добавить новое» записи добавляются только для дней и вкладок, которых ещё нет в приложении; при «Заменить всё» журнал заменяется целиком.

@@ -80,3 +80,19 @@ export function dishMeta(dish: Dish, today: string): string {
   const parts = [dish.section === 'treats' ? null : cookTimeLabel(dish), lastCookedLabel(dish, today)];
   return parts.filter(Boolean).join(' · ');
 }
+
+const MONTHS = ['января', 'февраля', 'марта', 'апреля', 'мая', 'июня', 'июля', 'августа', 'сентября', 'октября', 'ноября', 'декабря'];
+
+/** «Сегодня», «Вчера», «12 декабря», «12 декабря 2025». */
+export function dayLabel(date: string, today: string): string {
+  const days = daysBetween(date, today);
+  if (days === 0) return 'Сегодня';
+  if (days === 1) return 'Вчера';
+  const [y, m, d] = date.split('-').map(Number);
+  return `${d} ${MONTHS[m - 1]}${y === Number(today.slice(0, 4)) ? '' : ` ${y}`}`;
+}
+
+/** «1 раз», «3 раза», «5 раз». */
+export function timesLabel(n: number): string {
+  return `${n} ${plural(n, ['раз', 'раза', 'раз'])}`;
+}

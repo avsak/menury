@@ -1,22 +1,21 @@
 import { useRef, useState, type ReactNode } from 'react';
-import { addDishes, db, newId, replaceAll, setMeta } from '../db';
+import { applyMerge, db, newId, replaceAll, setMeta } from '../db';
 import { BackupError, backupFileName, makeBackup, mergeIncoming, parseBackup } from '../domain/backup';
-import type { NoteUpdate } from '../domain/backup';
+import type { MergePlan, ParsedBackup } from '../domain/backup';
 import { toLocalDate } from '../domain/dates';
 import { plural } from '../domain/format';
-import type { Dish } from '../domain/types';
 
 export const LAST_EXPORT_KEY = 'lastExportAt';
 
 /**
- * Saves all dishes to a JSON file. On iPhone this opens the share sheet
+ * Saves all dishes and the cooking journal to a JSON file. On iPhone this opens the share sheet
  * («Сохранить в Файлы», AirDrop, мессенджер); elsewhere it downloads the file.
  * Returns false if the user cancelled.
  */
 export async function exportBackup(): Promise<boolean> {
   const now = new Date();
-  const dishes = await db.dishes.toArray();
-  const json = JSON.stringify(makeBackup(dishes, now), null, 2);
+  const [dishes, history] = await Promise.all([db.dishes.toArray(), db.history.toArray()]);
+  const json = JSON.stringify(makeBackup(dishes, history, now), null, 2);
   const name = backupFileName(toLocalDate(now));
   const file = new File([json], name, { type: 'application/json' });
 
@@ -40,6 +39,12 @@ export async function exportBackup(): Promise<boolean> {
 }
 
 const dishesWord = (n: number) => `${n} ${plural(n, ['блюдо', 'блюда', 'блюд'])}`;
+const entriesWord = (n: number) => `${n} ${plural(n, ['запись', 'записи', 'записей'])}`;
+
+/** «В файле 21 блюдо и 40 записей журнала». */
+function fileSummary({ dishes, history }: ParsedBackup): string {
+  return history.length ? `${dishesWord(dishes.length)} и ${entriesWord(history.length)} журнала` : dishesWord(dishes.length);
+}
 
 /** Button that picks a file and loads dishes from it, asking how to merge when the list isn't empty. */
 export function ImportButton({
@@ -52,18 +57,19 @@ export function ImportButton({
   onDone?: (message: string) => void;
 }) {
   const input = useRef<HTMLInputElement>(null);
-  const [pending, setPending] = useState<{ incoming: Dish[]; fresh: Dish[]; noteUpdates: NoteUpdate[]; existing: number } | null>(null);
+  const [pending, setPending] = useState<{ file: ParsedBackup; plan: MergePlan; existing: number } | null>(null);
 
   const onFile = async (file: File | undefined) => {
     if (!file) return;
     try {
-      const incoming = parseBackup(await file.text(), toLocalDate(new Date()), newId);
-      const existing = await db.dishes.toArray();
-      if (existing.length === 0) {
-        await replaceAll(incoming);
-        onDone?.(`Загружено: ${dishesWord(incoming.length)}`);
+      const parsed = parseBackup(await file.text(), toLocalDate(new Date()), newId);
+      const [existing, history] = await Promise.all([db.dishes.toArray(), db.history.toArray()]);
+      if (existing.length === 0 && history.length === 0) {
+        await replaceAll(parsed.dishes, parsed.history);
+        onDone?.(`Загружено: ${fileSummary(parsed)}`);
       } else {
-        setPending({ incoming, ...mergeIncoming(existing, incoming), existing: existing.length });
+        const plan = mergeIncoming(existing, parsed.dishes, history, parsed.history);
+        setPending({ file: parsed, plan, existing: existing.length });
       }
     } catch (e) {
       onDone?.(e instanceof BackupError ? e.message : 'Не получилось загрузить файл.');
@@ -72,22 +78,25 @@ export function ImportButton({
 
   const replace = async () => {
     if (!pending) return;
-    await replaceAll(pending.incoming);
+    await replaceAll(pending.file.dishes, pending.file.history);
     setPending(null);
-    onDone?.(`Загружено: ${dishesWord(pending.incoming.length)}`);
+    onDone?.(`Загружено: ${fileSummary(pending.file)}`);
   };
 
   const add = async () => {
     if (!pending) return;
-    const { fresh, noteUpdates } = pending;
-    await addDishes(fresh, noteUpdates);
+    const { plan } = pending;
+    await applyMerge(plan);
     setPending(null);
     const parts = [];
-    if (fresh.length) parts.push(`Добавлено: ${dishesWord(fresh.length)}`);
-    if (noteUpdates.length) parts.push(`обновлены заметки: ${noteUpdates.length}`);
+    if (plan.fresh.length) parts.push(`добавлено: ${dishesWord(plan.fresh.length)}`);
+    if (plan.noteUpdates.length) parts.push(`обновлены заметки: ${plan.noteUpdates.length}`);
+    if (plan.history.length) parts.push(`в журнал добавлено: ${entriesWord(plan.history.length)}`);
     const msg = parts.join(', ');
     onDone?.(msg ? msg[0].toUpperCase() + msg.slice(1) : 'Нового в файле нет');
   };
+
+  const nothingNew = pending && !pending.plan.fresh.length && !pending.plan.noteUpdates.length && !pending.plan.history.length;
 
   return (
     <>
@@ -107,11 +116,12 @@ export function ImportButton({
       {pending && (
         <div className="sheet-backdrop" onClick={() => setPending(null)}>
           <div className="sheet" role="dialog" aria-modal="true" onClick={(e) => e.stopPropagation()}>
-            <h2>В файле {dishesWord(pending.incoming.length)}</h2>
+            <h2>В файле {fileSummary(pending.file)}</h2>
             <p className="muted">Сейчас в приложении {dishesWord(pending.existing)}.</p>
-            <button type="button" className="btn-accent btn-block" onClick={() => void add()} disabled={!pending.fresh.length && !pending.noteUpdates.length}>
-              {addLabel(pending.fresh.length, pending.noteUpdates.length)}
+            <button type="button" className="btn-accent btn-block" onClick={() => void add()} disabled={!!nothingNew}>
+              {nothingNew ? 'Нового в файле нет' : 'Добавить новое'}
             </button>
+            {!nothingNew && <p className="sheet__hint">{addHint(pending.plan)}</p>}
             <button type="button" className="btn-secondary btn-block" onClick={() => void replace()}>
               Заменить всё
             </button>
@@ -125,9 +135,11 @@ export function ImportButton({
   );
 }
 
-function addLabel(fresh: number, notes: number): string {
-  if (fresh && notes) return `Добавить новые (${fresh}) и обновить заметки (${notes})`;
-  if (fresh) return `Добавить новые (${fresh})`;
-  if (notes) return `Обновить заметки (${notes})`;
-  return 'Нового в файле нет';
+/** What «Добавить новое» will do: «3 блюда, 5 заметок, 12 записей журнала». */
+function addHint(plan: MergePlan): string {
+  const parts = [];
+  if (plan.fresh.length) parts.push(dishesWord(plan.fresh.length));
+  if (plan.noteUpdates.length) parts.push(`${plan.noteUpdates.length} ${plural(plan.noteUpdates.length, ['заметка', 'заметки', 'заметок'])}`);
+  if (plan.history.length) parts.push(`${entriesWord(plan.history.length)} журнала`);
+  return parts.join(', ');
 }

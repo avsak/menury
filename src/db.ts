@@ -1,5 +1,6 @@
 import Dexie, { type Table } from 'dexie';
-import type { Decision, Dish, IdeaTab } from './domain/types';
+import type { MergePlan } from './domain/backup';
+import type { Decision, Dish, HistoryEntry, IdeaTab } from './domain/types';
 
 interface MetaRow {
   key: string;
@@ -10,6 +11,7 @@ class MenuryDB extends Dexie {
   dishes!: Table<Dish, string>;
   decisions!: Table<Decision, string>;
   meta!: Table<MetaRow, string>;
+  history!: Table<HistoryEntry, string>;
 
   constructor() {
     super('menury');
@@ -17,6 +19,10 @@ class MenuryDB extends Dexie {
       dishes: 'id, section',
       decisions: 'id, date',
       meta: 'key',
+    });
+    // v2: cooking journal for statistics.
+    this.version(2).stores({
+      history: 'id, date, dishId',
     });
   }
 }
@@ -36,22 +42,23 @@ export async function deleteDish(id: string): Promise<void> {
   });
 }
 
-/** «Принято!»: remembers the decision for today and marks the dish as cooked today. */
+/** «Принято!»: remembers the decision for today, writes it to the journal and marks the dish as cooked today. */
 export async function accept(tab: IdeaTab, dishId: string, today: string): Promise<void> {
-  await db.transaction('rw', db.dishes, db.decisions, async () => {
+  await db.transaction('rw', db.dishes, db.decisions, db.history, async () => {
     const id = `${today}:${tab}`;
     const previous = await db.decisions.get(id);
     if (previous) await undoInTx(previous);
     const dish = await db.dishes.get(dishId);
     if (!dish) return;
     await db.decisions.put({ id, date: today, tab, dishId, prevCookedAt: dish.lastCookedAt });
+    await db.history.put({ id, date: today, tab, dishId, dishName: dish.name });
     await db.dishes.update(dishId, { lastCookedAt: today });
   });
 }
 
 /** Second tap on «Решено ✓»: forget the decision and restore the previous date. */
 export async function undo(decision: Decision): Promise<void> {
-  await db.transaction('rw', db.dishes, db.decisions, () => undoInTx(decision));
+  await db.transaction('rw', db.dishes, db.decisions, db.history, () => undoInTx(decision));
 }
 
 async function undoInTx(decision: Decision): Promise<void> {
@@ -61,6 +68,7 @@ async function undoInTx(decision: Decision): Promise<void> {
     await db.dishes.update(dish.id, { lastCookedAt: decision.prevCookedAt });
   }
   await db.decisions.delete(decision.id);
+  await db.history.delete(decision.id);
 }
 
 /** Decisions only matter for today; drop older ones. */
@@ -68,19 +76,24 @@ export async function pruneDecisions(today: string): Promise<void> {
   await db.decisions.where('date').below(today).delete();
 }
 
-export async function replaceAll(dishes: Dish[]): Promise<void> {
-  await db.transaction('rw', db.dishes, db.decisions, async () => {
+/** «Заменить всё»: dishes and the journal from the file replace what is in the app. */
+export async function replaceAll(dishes: Dish[], history: HistoryEntry[] = []): Promise<void> {
+  await db.transaction('rw', db.dishes, db.decisions, db.history, async () => {
     await db.dishes.clear();
     await db.decisions.clear();
+    await db.history.clear();
     await db.dishes.bulkAdd(dishes);
+    await db.history.bulkPut(history);
   });
 }
 
-/** «Добавить новые» from a file: adds new dishes and updates notes of existing ones. */
-export async function addDishes(dishes: Dish[], noteUpdates: { id: string; note: string }[] = []): Promise<void> {
-  await db.transaction('rw', db.dishes, async () => {
-    await db.dishes.bulkAdd(dishes);
-    for (const u of noteUpdates) await db.dishes.update(u.id, { note: u.note });
+/** «Добавить новые» from a file: see mergeIncoming. */
+export async function applyMerge(plan: MergePlan): Promise<void> {
+  await db.transaction('rw', db.dishes, db.history, async () => {
+    await db.dishes.bulkAdd(plan.fresh);
+    for (const u of plan.noteUpdates) await db.dishes.update(u.id, { note: u.note });
+    for (const u of plan.cookedUpdates) await db.dishes.update(u.id, { lastCookedAt: u.lastCookedAt });
+    await db.history.bulkAdd(plan.history);
   });
 }
 

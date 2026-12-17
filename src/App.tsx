@@ -6,6 +6,7 @@ import { Dishes } from './screens/Dishes';
 import { DishForm } from './screens/DishForm';
 import { Ideas } from './screens/Ideas';
 import { Settings } from './screens/Settings';
+import { Stats } from './screens/Stats';
 import { Try } from './screens/Try';
 import { useThemePref } from './theme';
 import { BottomNav } from './ui/BottomNav';
@@ -18,6 +19,8 @@ export function App() {
   useEffect(() => {
     void pruneDecisions(today);
   }, [today]);
+
+  if (path === '/stats') return <Stats />;
 
   if (path.startsWith('/dish/')) {
     return <DishForm id={decodeURIComponent(path.slice('/dish/'.length))} params={params} />;

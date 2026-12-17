@@ -39,6 +39,20 @@ export interface Decision {
   prevCookedAt?: string;
 }
 
+/**
+ * One entry of the cooking journal: what was chosen on a day for a tab.
+ * Same id as the Decision, so a day has at most one entry per tab.
+ */
+export interface HistoryEntry {
+  /** `${date}:${tab}` */
+  id: string;
+  date: string;
+  tab: IdeaTab;
+  dishId: string;
+  /** Name at the time of the choice, so the journal still reads after the dish is deleted. */
+  dishName: string;
+}
+
 export const MEALS: Meal[] = ['breakfast', 'lunch', 'dinner'];
 export const IDEA_TABS: IdeaTab[] = ['breakfast', 'lunch', 'dinner', 'treats'];
 export const SECTIONS: Section[] = ['often', 'snacks', 'treats', 'try'];

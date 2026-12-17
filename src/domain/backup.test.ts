@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { BackupError, makeBackup, parseBackup , mergeIncoming } from './backup';
-import type { Dish } from './types';
+import type { Dish, HistoryEntry } from './types';
 
 const today = '2026-12-16';
 let n = 0;
@@ -18,8 +18,8 @@ describe('parseBackup', () => {
         createdAt: '2026-01-01T10:00:00.000Z',
       },
     ];
-    const text = JSON.stringify(makeBackup(dishes, new Date()));
-    expect(parseBackup(text, today, newId)).toEqual(dishes);
+    const text = JSON.stringify(makeBackup(dishes, [], new Date()));
+    expect(parseBackup(text, today, newId)).toEqual({ dishes, history: [] });
   });
 
   it('reads the hand-written format with daysSinceCooked', () => {
@@ -30,7 +30,7 @@ describe('parseBackup', () => {
         { name: 'Пицца', section: 'treats', meals: [], cookTime: null, cover: { art: 9, color: 3 }, daysSinceCooked: 21 },
       ],
     });
-    const dishes = parseBackup(text, today, newId);
+    const { dishes } = parseBackup(text, today, newId);
     expect(dishes).toHaveLength(2);
     const syrniki = dishes.find((d) => d.name === 'Сырники')!;
     expect(syrniki.lastCookedAt).toBe('2026-12-07');
@@ -40,7 +40,7 @@ describe('parseBackup', () => {
   });
 
   it('fills in defaults for a minimal list', () => {
-    const [d] = parseBackup('[{"name": " Борщ "}]', today, newId);
+    const [d] = parseBackup('[{"name": " Борщ "}]', today, newId).dishes;
     expect(d.name).toBe('Борщ');
     expect(d.section).toBe('often');
     expect(d.meals).toEqual([]);
@@ -52,7 +52,7 @@ describe('parseBackup', () => {
       JSON.stringify([{ name: 'Салат', section: 'snacks', meals: ['lunch'], cookTime: 'forever', cover: { art: 99, color: -1 } }]),
       today,
       newId,
-    );
+    ).dishes;
     expect(d.meals).toEqual([]);
     expect(d.cookTime).toBeUndefined();
     expect(d.cover).toEqual({ art: 14, color: 1 });
@@ -97,5 +97,57 @@ describe('mergeIncoming', () => {
   it('ignores a note that is already the same', () => {
     const existing = [{ ...base('1', 'Борщ'), note: 'одна' }];
     expect(mergeIncoming(existing, [{ ...base('1', 'Борщ'), note: 'одна' }]).noteUpdates).toEqual([]);
+  });
+});
+
+describe('journal in the file', () => {
+  const dish = (id: string, name: string, lastCookedAt?: string): Dish => ({
+    id, name, section: 'often', meals: ['dinner'], cover: { art: 2, color: 1 }, createdAt: '2026-01-01T00:00:00Z',
+    ...(lastCookedAt ? { lastCookedAt } : {}),
+  });
+  const entry = (date: string, tab: HistoryEntry['tab'], dishId: string, dishName: string): HistoryEntry => ({
+    id: `${date}:${tab}`, date, tab, dishId, dishName,
+  });
+
+  it('round-trips the journal', () => {
+    const dishes = [dish('a', 'Борщ')];
+    const history = [entry('2026-12-10', 'dinner', 'a', 'Борщ'), entry('2026-12-01', 'treats', 'gone', 'Шаурма')];
+    const parsed = parseBackup(JSON.stringify(makeBackup(dishes, history, new Date())), today, newId);
+    expect(parsed.history).toEqual([...history].reverse());
+  });
+
+  it('skips broken entries and takes the current dish name', () => {
+    const text = JSON.stringify({
+      dishes: [dish('a', 'Борщ')],
+      history: [
+        { date: '2026-12-10', tab: 'dinner', dishId: 'a', dishName: 'старое имя' },
+        { date: '10.12.2026', tab: 'dinner', dishId: 'a' },
+        { date: '2026-12-11', tab: 'brunch', dishId: 'a' },
+        { date: '2026-12-12', tab: 'lunch', dishId: 'unknown' },
+      ],
+    });
+    expect(parseBackup(text, today, newId).history).toEqual([entry('2026-12-10', 'dinner', 'a', 'Борщ')]);
+  });
+
+  it('adds missing entries, keeps the app ones and points them at the app dishes', () => {
+    const existing = [dish('app-borsch', 'Борщ', '2026-12-05')];
+    const existingHistory = [entry('2026-12-05', 'dinner', 'app-borsch', 'Борщ')];
+    const incoming = [dish('file-borsch', 'Борщ'), dish('file-plov', 'Плов')];
+    const incomingHistory = [
+      entry('2026-12-05', 'dinner', 'file-plov', 'Плов'),
+      entry('2026-12-09', 'lunch', 'file-borsch', 'Борщ'),
+      entry('2026-12-08', 'dinner', 'file-plov', 'Плов'),
+    ];
+    const plan = mergeIncoming(existing, incoming, existingHistory, incomingHistory);
+    expect(plan.fresh.map((d) => d.id)).toEqual(['file-plov']);
+    expect(plan.history).toEqual([
+      entry('2026-12-09', 'lunch', 'app-borsch', 'Борщ'),
+      entry('2026-12-08', 'dinner', 'file-plov', 'Плов'),
+    ]);
+    expect(plan.cookedUpdates).toEqual([{ id: 'app-borsch', lastCookedAt: '2026-12-09' }]);
+  });
+
+  it('reads files without a journal', () => {
+    expect(parseBackup('{"dishes": [{"name": "Борщ"}]}', today, newId).history).toEqual([]);
   });
 });
