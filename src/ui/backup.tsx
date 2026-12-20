@@ -1,5 +1,6 @@
-import { useRef, useState, type ReactNode } from 'react';
-import { applyMerge, db, newId, replaceAll, setMeta } from '../db';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { applyMerge, newId, readCollection, replaceAfterBackup, setMeta } from '../db';
+import type { CollectionSnapshot } from '../db';
 import { BackupError, backupFileName, makeBackup, mergeIncoming, parseBackup } from '../domain/backup';
 import type { MergePlan, ParsedBackup } from '../domain/backup';
 import { toLocalDate } from '../domain/dates';
@@ -12,9 +13,9 @@ export const LAST_EXPORT_KEY = 'lastExportAt';
  * («Сохранить в Файлы», AirDrop, мессенджер); elsewhere it downloads the file.
  * Returns false if the user cancelled.
  */
-export async function exportBackup(): Promise<boolean> {
+export async function exportBackup(snapshot?: CollectionSnapshot, verifyDownload?: (json: string) => void): Promise<boolean> {
   const now = new Date();
-  const [dishes, history] = await Promise.all([db.dishes.toArray(), db.history.toArray()]);
+  const { dishes, history } = snapshot ?? await readCollection();
   const json = JSON.stringify(makeBackup(dishes, history, now), null, 2);
   const name = backupFileName(toLocalDate(now));
   const file = new File([json], name, { type: 'application/json' });
@@ -33,6 +34,10 @@ export async function exportBackup(): Promise<boolean> {
     a.download = name;
     a.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
+    if (verifyDownload) {
+      verifyDownload(json);
+      return false;
+    }
   }
   await setMeta(LAST_EXPORT_KEY, now.toISOString());
   return true;
@@ -57,52 +62,78 @@ export function ImportButton({
   onDone?: (message: string) => void;
 }) {
   const input = useRef<HTMLInputElement>(null);
-  const [pending, setPending] = useState<{ file: ParsedBackup; plan: MergePlan; existing: number; existingHistory: number } | null>(null);
+  const verificationInput = useRef<HTMLInputElement>(null);
+  const [pending, setPending] = useState<{ file: ParsedBackup; plan: MergePlan; existing: CollectionSnapshot } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const locked = useRef(false);
+  const active = useRef(true);
+  const [copyToVerify, setCopyToVerify] = useState<string>();
+  useEffect(() => {
+    active.current = true;
+    return () => { active.current = false; };
+  }, []);
 
   const onFile = async (file: File | undefined) => {
-    if (!file) return;
+    if (!file || locked.current) return;
+    setError('');
+    setCopyToVerify(undefined);
     try {
       const parsed = parseBackup(await file.text(), toLocalDate(new Date()), newId);
-      const [existing, history] = await Promise.all([db.dishes.toArray(), db.history.toArray()]);
-      const plan = mergeIncoming(existing, parsed.dishes, history, parsed.history);
-      setPending({ file: parsed, plan, existing: existing.length, existingHistory: history.length });
+      const existing = await readCollection();
+      const plan = mergeIncoming(existing.dishes, parsed.dishes, existing.history, parsed.history);
+      setPending({ file: parsed, plan, existing });
     } catch (e) {
       onDone?.(e instanceof BackupError ? e.message : 'Не получилось загрузить файл.');
     }
   };
 
-  const replace = async () => {
-    if (!pending) return;
-    try {
-      if ((pending.existing || pending.existingHistory) && !await exportBackup()) return;
-      if (!confirm('Заменить коллекцию и журнал данными из файла?')) return;
-      await replaceAll(pending.file.dishes, pending.file.history);
-    } catch {
-      onDone?.('Не получилось сохранить копию или заменить коллекцию.');
-      return;
-    }
-    setPending(null);
-    onDone?.(`Загружено: ${fileSummary(pending.file)}`);
+  const run = async (operation: () => Promise<void>) => {
+    if (locked.current) return;
+    locked.current = true;
+    setBusy(true);
+    setError('');
+    try { await operation(); }
+    catch { setError('Не получилось выполнить импорт. Коллекция сохранена. Открой файл ещё раз.'); }
+    finally { locked.current = false; setBusy(false); }
   };
 
-  const add = async () => {
+  const replace = (verifiedCopy?: File) => run(async () => {
+    if (!pending) return;
+    const replaced = await replaceAfterBackup(pending.file, pending.existing, async (snapshot) => {
+      if (verifiedCopy) {
+        if (await verifiedCopy.text() !== copyToVerify) {
+          setError('Выбранный файл не совпадает с сохранённой копией. Выбери созданную копию.');
+          return false;
+        }
+        await setMeta(LAST_EXPORT_KEY, new Date().toISOString());
+        return true;
+      }
+      return exportBackup(snapshot, setCopyToVerify);
+    }, () => active.current && confirm(pending.existing.dishes.length || pending.existing.history.length
+      ? 'Копия сохранена и доступна? Подтверди замену коллекции и журнала.'
+      : 'Заменить коллекцию и журнал данными из файла?'));
+    if (!replaced) return;
+    setPending(null);
+    setCopyToVerify(undefined);
+    onDone?.(`Загружено: ${fileSummary(pending.file)}`);
+  });
+
+  const add = () => run(async () => {
     if (!pending) return;
     const { plan } = pending;
-    try { await applyMerge(plan); } catch { onDone?.('Не получилось добавить данные'); return; }
+    await applyMerge(plan, pending.existing);
     setPending(null);
-    const parts = [];
-    if (plan.fresh.length) parts.push(`добавлено: ${dishesWord(plan.fresh.length)}`);
-    if (plan.noteUpdates.length) parts.push(`обновлены заметки: ${plan.noteUpdates.length}`);
-    if (plan.history.length) parts.push(`в журнал добавлено: ${entriesWord(plan.history.length)}`);
-    const msg = parts.join(', ');
-    onDone?.(msg ? msg[0].toUpperCase() + msg.slice(1) : 'Нового в файле нет');
-  };
+    setCopyToVerify(undefined);
+    const msg = addHint(plan);
+    onDone?.(msg ? `Добавлено: ${msg}` : 'Нового в файле нет');
+  });
 
   const nothingNew = pending && !pending.plan.fresh.length && !pending.plan.noteUpdates.length && !pending.plan.history.length;
 
   return (
     <>
-      <button type="button" className={className} onClick={() => input.current?.click()}>
+      <button type="button" className={className} disabled={busy} onClick={() => input.current?.click()}>
         {children}
       </button>
       <input
@@ -115,20 +146,31 @@ export function ImportButton({
           e.target.value = '';
         }}
       />
+      <input ref={verificationInput} type="file" accept="application/json,.json" hidden onChange={(event) => {
+        const file = event.target.files?.[0];
+        event.target.value = '';
+        if (file) void replace(file);
+      }} />
       {pending && (
-        <div className="sheet-backdrop" onClick={() => setPending(null)}>
+        <div className="sheet-backdrop" onClick={() => { if (!locked.current) { setPending(null); setCopyToVerify(undefined); } }}>
           <div className="sheet" role="dialog" aria-modal="true" onClick={(e) => e.stopPropagation()}>
             <h2>В файле {fileSummary(pending.file)}</h2>
-            <p className="muted">Сейчас в приложении {dishesWord(pending.existing)} и {entriesWord(pending.existingHistory)} журнала.</p>
+            <p className="muted">Сейчас в приложении {dishesWord(pending.existing.dishes.length)} и {entriesWord(pending.existing.history.length)} журнала.</p>
+            {error && <p className="notice" role="alert">{error}</p>}
             <p>Пропущено записей: {pending.file.skipped}. Замена удалит текущие блюда и журнал.</p>
-            <button type="button" className="btn-accent btn-block" onClick={() => void add()} disabled={!!nothingNew}>
+            <button type="button" className="btn-accent btn-block" onClick={() => void add()} disabled={busy || !!nothingNew}>
               {nothingNew ? 'Нового в файле нет' : 'Добавить новое'}
             </button>
             {!nothingNew && <p className="sheet__hint">{addHint(pending.plan)}</p>}
-            <button type="button" className="btn-secondary btn-block" onClick={() => void replace()}>
+            {copyToVerify ? <>
+              <p className="sheet__hint">Выбери только что сохранённую копию, чтобы проверить её перед заменой.</p>
+              <button type="button" className="btn-secondary btn-block" disabled={busy} onClick={() => verificationInput.current?.click()}>
+                Проверить копию и заменить
+              </button>
+            </> : <button type="button" className="btn-secondary btn-block" onClick={() => void replace()} disabled={busy}>
               Сохранить копию и заменить
-            </button>
-            <button type="button" className="btn-text" onClick={() => setPending(null)}>
+            </button>}
+            <button type="button" className="btn-text" disabled={busy} onClick={() => { if (!locked.current) { setPending(null); setCopyToVerify(undefined); } }}>
               Отмена
             </button>
           </div>

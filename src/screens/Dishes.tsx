@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { db, saveDish } from '../db';
+import { hasCollectionUndo, setWantToTry, undoCollectionChange } from '../db';
 import { dishMeta } from '../domain/format';
 import { CATEGORIES } from '../domain/types';
 import type { Category, Dish } from '../domain/types';
@@ -9,17 +9,10 @@ import { CoverThumb } from '../ui/Cover';
 import { CategoryPicker } from '../ui/CategoryPicker';
 import { PlusIcon, SearchIcon, SettingsIcon } from '../ui/icons';
 
-let query = '';
-let undoAction: (() => Promise<void>) | undefined;
-
-export function offerUndo(action: () => Promise<void>) {
-  undoAction = action;
-}
-
 export function Dishes({ params }: { params: URLSearchParams }) {
   const category = CATEGORIES.find((c) => c === params.get('category'));
   const tryOnly = params.has('try');
-  const [search, setSearch] = useState(query);
+  const search = params.get('q') ?? '';
   const [message, setMessage] = useState('');
   const [, refresh] = useState(0);
   const dishes = useDishes();
@@ -32,14 +25,12 @@ export function Dishes({ params }: { params: URLSearchParams }) {
     const nextParams = new URLSearchParams();
     if (next) nextParams.set('category', next);
     if (wanted) nextParams.set('try', '1');
+    if (search) nextParams.set('q', search);
     navigate('/dishes?' + nextParams, { replace: true });
   };
   const toggleTry = async (dish: Dish) => {
     try {
-      await saveDish({ ...dish, wantToTry: !dish.wantToTry });
-      offerUndo(async () => {
-        await db.dishes.update(dish.id, { wantToTry: dish.wantToTry });
-      });
+      await setWantToTry(dish.id, !dish.wantToTry);
       refresh((n) => n + 1);
     } catch { setMessage('Не получилось изменить отметку'); }
   };
@@ -53,9 +44,13 @@ export function Dishes({ params }: { params: URLSearchParams }) {
     <CategoryPicker selected={category ? [category] : []} onToggle={(c) => filters(c === category ? undefined : c)} />
     <button className="pill" aria-pressed={tryOnly} onClick={() => filters(category, !tryOnly)}>Хочу попробовать</button>
     <label className="search"><SearchIcon /><input type="search" placeholder="Найти" value={search}
-      onChange={(e) => { query = e.target.value; setSearch(query); }} /></label>
-    {undoAction && <button className="btn-secondary" onClick={async () => {
-      try { await undoAction?.(); undoAction = undefined; refresh((n) => n + 1); }
+      onChange={(e) => {
+        const next = new URLSearchParams(params);
+        if (e.target.value) next.set('q', e.target.value); else next.delete('q');
+        navigate('/dishes?' + next, { replace: true, scroll: false });
+      }} /></label>
+    {hasCollectionUndo() && <button className="btn-secondary" onClick={async () => {
+      try { await undoCollectionChange(); refresh((n) => n + 1); }
       catch { setMessage('Не получилось отменить'); }
     }}>Отменить последнее изменение</button>}
     {message && <p role="alert">{message}</p>}

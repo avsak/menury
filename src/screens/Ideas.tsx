@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { accept, undo } from '../db';
-import { candidatesFor, FILTER_LABELS, ideaOrder, tabForTime } from '../domain/ideas';
+import { alternativeIdeas, candidatesFor, FILTER_LABELS, ideaOrder, tabForTime } from '../domain/ideas';
 import type { IdeaFilter } from '../domain/ideas';
-import { compareHistory } from '../domain/migration';
+import { compareHistory } from '../domain/history';
 import { cookTimeLabel, lastCookedLabel, TAB_LABEL, plural } from '../domain/format';
 import { IDEA_TABS } from '../domain/types';
 import type { IdeaTab } from '../domain/types';
@@ -31,13 +31,15 @@ export function Ideas() {
   const order = useMemo(() => ideaOrder(candidatesFor(dishes ?? [], tab, filters, today), today),
     [dishes, tab, filters, today]);
   const decision = history?.filter((entry) => entry.tab === tab).sort(compareHistory).at(-1);
-  const current = order.find((dish) => dish.id === currentId) ?? order.find((dish) => dish.id !== decision?.dishId) ?? order[0];
+  const acceptedDish = decision?.id === acceptedId ? dishes?.find((dish) => dish.id === decision?.dishId) : undefined;
+  const current = acceptedDish ?? order.find((dish) => dish.id === currentId) ?? order.find((dish) => dish.id !== decision?.dishId) ?? order[0];
   const shown = order.find((dish) => dish.id === roulette.flashId) ?? current;
   const decided = !!decision && decision.id === acceptedId && current?.id === decision.dishId;
-  const others = order.filter((dish) => dish.id !== current?.id);
+  const alternatives = alternativeIdeas(order, current?.id, expanded);
   const reset = () => { roulette.stop(); setCurrentId(undefined); setAcceptedId(undefined); setExpanded(false); };
-  const changeFilters = (next: IdeaFilter[]) => { reset(); sessionFilters = next; setFilters(next); };
+  const changeFilters = (next: IdeaFilter[]) => { if (busy) return; reset(); sessionFilters = next; setFilters(next); };
   const next = () => {
+    if (!order.length) { reset(); return; }
     setAcceptedId(undefined);
     const target = order[(order.findIndex((dish) => dish.id === current?.id) + 1) % order.length];
     if (target) roulette.spin(order.map((dish) => dish.id), target.id, () => setCurrentId(target.id));
@@ -69,24 +71,24 @@ export function Ideas() {
     <header className="screen-header screen-header--row"><h1>Идеи</h1>
       <button className="icon-btn" aria-label="Настройки" onClick={() => navigate('/settings')}><SettingsIcon /></button>
     </header>
-    <Segmented label="Категория" options={IDEA_TABS.map((t) => ({ value: t, label: TAB_LABEL[t], tone: t }))}
-      value={tab} onChange={(t) => { reset(); sessionTab = t; setTab(t); }} />
+    <Segmented label="Категория" options={IDEA_TABS.map((t) => ({ value: t, label: TAB_LABEL[t], tone: t === 'main' ? 'lunch' : t === 'salads' ? 'dinner' : t }))}
+      value={tab} onChange={(t) => { if (busy) return; reset(); sessionTab = t; setTab(t); }} />
     <div className="chip-wrap">
       {(Object.keys(FILTER_LABELS) as IdeaFilter[]).map((filter) => <button key={filter} className="pill"
-        aria-pressed={filters.includes(filter)} onClick={() => changeFilters(filters.includes(filter)
+        disabled={busy} aria-pressed={filters.includes(filter)} onClick={() => changeFilters(filters.includes(filter)
           ? filters.filter((f) => f !== filter) : [...filters, filter])}>{FILTER_LABELS[filter]}</button>)}
     </div>
     <div className="stack">
       {decision && !decided && <div className="panel"><span>Последний выбор · {decision.dishName}</span>
         <button className="btn-text" disabled={busy} onClick={() => void cancel()}>Отменить выбор</button></div>}
-      {shown && current ? <article ref={card} className="idea-card" style={{ background: coverColor(shown.cover) }}>
+      {shown && current ? <article ref={card} className={`idea-card${roulette.spinning ? ' is-spinning' : ''}${roulette.landed ? ' is-landed' : ''}`} style={{ background: coverColor(shown.cover) }}>
         <div className="idea-card__top"><div className="idea-card__text">
-          <div className="kicker">{TAB_LABEL[tab]}</div><h2 className="idea-card__title">{shown.name}</h2>
+          <div className="kicker">{TAB_LABEL[tab]}</div><h2 className="idea-card__title" key={roulette.tick}>{shown.name}</h2>
           <div className="chips-on-cover">{cookTimeLabel(shown) && <span>{cookTimeLabel(shown)}</span>}
             <span>{lastCookedLabel(shown, today)}</span></div></div>
           <div className="idea-card__art"><Art art={shown.cover.art} size={100} /></div>
         </div><div className="idea-card__actions">
-          <button className="btn-on-cover btn-roulette" disabled={order.length < 2 || roulette.spinning || busy} onClick={next}>
+          <button className="btn-on-cover btn-roulette" disabled={(decided ? alternatives.total === 0 && order.length > 0 : order.length < 2) || roulette.spinning || busy} onClick={next}>
             <ShuffleIcon size={18} />{decided ? 'Ещё идеи' : 'Другая идея'}</button>
           <button className="btn-accent" disabled={decided || busy || roulette.spinning} onClick={() => void take()}>
             {decided ? 'Решено ✓' : 'Принято!'}</button>
@@ -96,12 +98,12 @@ export function Ideas() {
           : <button className="btn-accent" onClick={() => navigate('/dish/new?category=' + tab)}>Добавить блюдо</button>}
       </article>}
       {error && <p role="alert">{error}</p>}
-      {others.length > 0 && <section className="more"><h3 className="caption">Другие варианты</h3>
-        <div className="chip-wrap">{(expanded ? others : others.slice(0, 6)).map((dish) => <button key={dish.id} className="chip"
-          onClick={() => { roulette.stop(); setAcceptedId(undefined); setCurrentId(dish.id);
+      {alternatives.total > 0 && <section className="more"><h3 className="caption">Другие варианты</h3>
+        <div className="chip-wrap">{alternatives.visible.map((dish) => <button key={dish.id} className="chip"
+          disabled={busy} onClick={() => { roulette.stop(); setAcceptedId(undefined); setCurrentId(dish.id);
             card.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); }}>{dish.name}</button>)}</div>
-        {others.length > 6 && <button className="btn-text" onClick={() => setExpanded(!expanded)}>
-          {expanded ? 'Свернуть' : `Показать ещё ${others.length - 6} ${plural(others.length - 6, ['блюдо', 'блюда', 'блюд'])}`}
+        {alternatives.hidden > 0 && <button className="btn-text" onClick={() => setExpanded(!expanded)}>
+          {expanded ? 'Свернуть' : `Показать ещё ${alternatives.hidden} ${plural(alternatives.hidden, ['блюдо', 'блюда', 'блюд'])}`}
         </button>}
       </section>}
       <div className="tiles">{tiles.map(([label, title, query], i) => <a key={query} className="tile" href={'#/dishes?' + query}

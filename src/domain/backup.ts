@@ -1,7 +1,9 @@
-import { addDays } from './dates';
+import { addDays, toLocalDate } from './dates';
 import { COOK_TIMES, DEFAULT_COVER } from './types';
 import type { CookTime, Cover, Dish, HistoryEntry } from './types';
-import { categoryFor, compareHistory, migrateDish, migrateHistory } from './migration';
+import type { LegacyHistoryEntry } from './migration';
+import { categoryFor, migrateDish, migrateHistory } from './migration';
+import { compareHistory } from './history';
 import { ART_COUNT, COLOR_COUNT } from './palette';
 
 /** Version 3: categories, features and independently identified decisions. */
@@ -45,6 +47,14 @@ export function parseBackup(text: string, today: string, newId: () => string): P
   } catch {
     throw new BackupError('Это не файл Menury: не получилось прочитать JSON.');
   }
+  if (isObject(raw)) {
+    if ('version' in raw && ![1, 2, BACKUP_VERSION].includes(raw.version as number)) {
+      throw new BackupError('Версия файла Menury не поддерживается.');
+    }
+    if (('history' in raw || raw.version === BACKUP_VERSION) && !Array.isArray(raw.history)) {
+      throw new BackupError('Не удалось прочитать журнал в файле.');
+    }
+  }
   const list = Array.isArray(raw) ? raw : isObject(raw) && Array.isArray(raw.dishes) ? raw.dishes : null;
   if (!list) throw new BackupError('В файле нет списка блюд.');
 
@@ -61,25 +71,28 @@ export function parseBackup(text: string, today: string, newId: () => string): P
 
   const names = new Map(dishes.map((d) => [d.id, d.name]));
   const rawHistory = isObject(raw) && Array.isArray(raw.history) ? raw.history : [];
-  const history = new Map<string, HistoryEntry>();
+  const history = new Map<string, LegacyHistoryEntry>();
   for (const item of rawHistory) {
-    const entry = normalizeEntry(item, names);
-    if (entry) history.set(entry.id, entry);
+    const entry = normalizeEntry(item, names, isObject(raw) && raw.version === BACKUP_VERSION);
+    if (entry && !history.has(entry.id)) history.set(entry.id, entry);
   }
-  return { dishes, history: migrateHistory([...history.values()] as unknown as Record<string, unknown>[]), skipped: list.length - dishes.length + rawHistory.length - history.size };
+  return { dishes, history: migrateHistory([...history.values()]), skipped: list.length - dishes.length + rawHistory.length - history.size };
 }
 
-function normalizeEntry(item: unknown, names: Map<string, string>): HistoryEntry | null {
+function normalizeEntry(item: unknown, names: Map<string, string>, currentVersion: boolean): LegacyHistoryEntry | null {
   if (!isObject(item)) return null;
   const { date, tab, dishId } = item;
-  if (typeof date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return null;
-  if (!categoryFor(tab)) return null;
+  const validId = typeof item.id === 'string' && !!item.id.trim();
+  const validOrder = typeof item.order === 'number' && Number.isSafeInteger(item.order) && item.order >= 0;
+  if (currentVersion && (!validId || !validOrder)) return null;
+  if (!isLocalDate(date)) return null;
+  if (typeof tab !== 'string' || !categoryFor(tab)) return null;
   if (typeof dishId !== 'string' || !dishId) return null;
   const dishName = (typeof item.dishName === 'string' ? item.dishName.trim() : '') || names.get(dishId);
   if (!dishName) return null;
-  return { id: typeof item.id === 'string' && item.id ? item.id : `${date}:${tab}`, date,
-    tab, dishId, dishName, order: typeof item.order === 'number' && Number.isFinite(item.order) ? item.order : undefined,
-    updatedAt: item.updatedAt } as HistoryEntry;
+  return { id: validId ? item.id as string : `${date}:${tab}`, date,
+    tab, dishId, dishName, order: validOrder ? item.order as number : undefined,
+    updatedAt: item.updatedAt };
 }
 
 export interface NoteUpdate {
@@ -94,13 +107,11 @@ export interface MergePlan {
   noteUpdates: NoteUpdate[];
   /** Journal entries with previously unseen identifiers. */
   history: HistoryEntry[];
-  /** Existing dishes whose «last cooked» date moves forward because of the added entries. */
-  cookedUpdates: { id: string; lastCookedAt: string }[];
 }
 
 /**
  * «Добавить новые»: dishes that aren't in the app yet are added; for dishes that already
- * exist (same id, or same name) only the note is taken from the file,
+ * exist (same id, or same name and categories) only the note is taken from the file,
  * and only when the file has a non-empty note that differs. Everything else stays as is.
  *
  * Journal entries are added for IDs that have no entry in the app yet (the app's
@@ -131,26 +142,22 @@ export function mergeIncoming(
 
   const taken = new Set(existingHistory.map((e) => e.id));
   const history: HistoryEntry[] = [];
-  const cooked = new Map<string, string>();
   for (const e of incomingHistory) {
     if (taken.has(e.id)) continue;
     taken.add(e.id);
     const dishId = idMap.get(e.dishId) ?? e.dishId;
     history.push({ ...e, dishId });
-    const dish = byId.get(dishId);
-    if (dish && e.date > (cooked.get(dishId) ?? dish.lastCookedAt ?? '')) cooked.set(dishId, e.date);
   }
 
   return {
     fresh,
     noteUpdates: [...notes].map(([id, note]) => ({ id, note })),
     history,
-    cookedUpdates: [...cooked].map(([id, lastCookedAt]) => ({ id, lastCookedAt })),
   };
 }
 
 function nameKey(d: Dish): string {
-  return d.name.trim().toLowerCase().replaceAll('ё', 'е');
+  return JSON.stringify([d.name.trim().toLowerCase().replaceAll('ё', 'е'), [...d.categories].sort()]);
 }
 
 function normalizeDish(item: unknown, today: string, newId: () => string): Dish | null {
@@ -161,9 +168,9 @@ function normalizeDish(item: unknown, today: string, newId: () => string): Dish 
   const cookTime = COOK_TIMES.includes(item.cookTime as CookTime) ? item.cookTime as CookTime : undefined;
 
   let lastCookedAt: string | undefined;
-  if (typeof item.lastCookedAt === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(item.lastCookedAt)) {
+  if (isLocalDate(item.lastCookedAt)) {
     lastCookedAt = item.lastCookedAt;
-  } else if (typeof item.daysSinceCooked === 'number' && item.daysSinceCooked >= 0) {
+  } else if (typeof item.daysSinceCooked === 'number' && Number.isFinite(item.daysSinceCooked) && item.daysSinceCooked >= 0) {
     lastCookedAt = addDays(today, -Math.round(item.daysSinceCooked));
   }
 
@@ -180,7 +187,7 @@ function normalizeDish(item: unknown, today: string, newId: () => string): Dish 
   if (typeof item.note === 'string' && item.note.trim()) dish.note = item.note.trim();
   if (typeof item.link === 'string' && item.link.trim()) dish.link = item.link.trim();
   if (lastCookedAt) dish.lastCookedAt = lastCookedAt;
-  if (typeof item.originalCookedAt === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(item.originalCookedAt)) dish.originalCookedAt = item.originalCookedAt;
+  if (isLocalDate(item.originalCookedAt)) dish.originalCookedAt = item.originalCookedAt;
   return dish;
 }
 
@@ -199,4 +206,10 @@ function isIndex(v: unknown, count: number): v is number {
 
 function isObject(v: unknown): v is Record<string, unknown> {
   return typeof v === 'object' && v !== null && !Array.isArray(v);
+}
+
+function isLocalDate(value: unknown): value is string {
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const [year, month, day] = value.split('-').map(Number);
+  return toLocalDate(new Date(year, month - 1, day)) === value;
 }

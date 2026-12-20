@@ -1,3 +1,5 @@
+import { FORGOTTEN_DAYS } from './ideas';
+import { compareHistory } from './history';
 import { addDays } from './dates';
 import { CATEGORIES } from './types';
 import type { Cover, Dish, HistoryEntry, Category } from './types';
@@ -67,7 +69,7 @@ export function computeStats(history: HistoryEntry[], dishes: Dish[], today: str
 }
 
 /** Dishes from «Часто готовим» not cooked for at least `minDays`, the oldest first. */
-export function forgotten(dishes: Dish[], today: string, minDays = 14, limit = 5): Dish[] {
+export function forgotten(dishes: Dish[], today: string, minDays = FORGOTTEN_DAYS, limit = 5): Dish[] {
   const border = addDays(today, -minDays);
   return dishes
     .filter((d) => !d.wantToTry && d.lastCookedAt && d.lastCookedAt <= border)
@@ -79,7 +81,7 @@ export function forgotten(dishes: Dish[], today: string, minDays = 14, limit = 5
 export function journalByDay(history: HistoryEntry[], limitDays: number): { date: string; entries: HistoryEntry[] }[] {
   const days = new Map<string, HistoryEntry[]>();
   const sorted = [...history].sort(
-    (a, b) => b.date.localeCompare(a.date) || CATEGORIES.indexOf(a.tab) - CATEGORIES.indexOf(b.tab),
+    (a, b) => b.date.localeCompare(a.date) || CATEGORIES.indexOf(a.tab) - CATEGORIES.indexOf(b.tab) || compareHistory(a, b),
   );
   for (const e of sorted) {
     if (!days.has(e.date)) {

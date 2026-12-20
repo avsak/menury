@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BackupError, makeBackup, parseBackup , mergeIncoming } from './backup';
+import { BackupError, makeBackup, parseBackup, mergeIncoming } from './backup';
 import type { Dish, HistoryEntry } from './types';
 
 const today = '2026-12-16';
@@ -144,7 +144,34 @@ describe('journal in the file', () => {
       entry('2026-12-09', 'main', 'app-borsch', 'Борщ'),
       entry('2026-12-08', 'main', 'file-plov', 'Плов'),
     ]);
-    expect(plan.cookedUpdates).toEqual([{ id: 'app-borsch', lastCookedAt: '2026-12-09' }, { id: 'file-plov', lastCookedAt: '2026-12-08' }]);
+  });
+
+  it('preserves both legacy events on the same day and their deterministic order', () => {
+    const parsed = parseBackup(JSON.stringify({
+      version: 2, dishes: [{ name: 'Борщ', id: 'a', meals: ['lunch', 'dinner'] }],
+      history: [
+        { date: '2026-12-10', tab: 'dinner', dishId: 'a', dishName: 'Котлеты' },
+        { date: '2026-12-10', tab: 'lunch', dishId: 'a', dishName: 'Борщ' },
+      ],
+    }), today, newId);
+    expect(parsed.dishes[0].categories).toEqual(['main']);
+    expect(parsed.history.map(({ id, tab, order }) => ({ id, tab, order }))).toEqual([
+      { id: '2026-12-10:lunch', tab: 'main', order: 1 },
+      { id: '2026-12-10:dinner', tab: 'main', order: 2 },
+    ]);
+  });
+
+  it('reports skipped invalid records and rejects malformed or unsupported backup envelopes', () => {
+    const file = { version: 3, dishes: [dish('a', 'Борщ'), { id: 'bad' }], history: [
+      { ...entry('2026-12-10', 'main', 'a', 'Борщ'), order: 'bad' },
+      entry('2026-02-31', 'main', 'a', 'Борщ'),
+      entry('2026-12-10', 'main', 'a', 'Борщ'),
+    ] };
+    const parsed = parseBackup(JSON.stringify(file), today, newId);
+    expect(parsed.skipped).toBe(3);
+    expect(parsed.history).toHaveLength(1);
+    expect(() => parseBackup(JSON.stringify({ ...file, history: {} }), today, newId)).toThrow(BackupError);
+    expect(() => parseBackup(JSON.stringify({ ...file, version: 99 }), today, newId)).toThrow(BackupError);
   });
 
   it('reads files without a journal', () => {

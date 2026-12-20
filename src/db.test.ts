@@ -1,7 +1,7 @@
 import 'fake-indexeddb/auto';
 import Dexie from 'dexie';
 import { afterEach, describe, expect, it } from 'vitest';
-import { accept, db, deleteDish, replaceAll, saveDish, undo, applyMerge } from './db';
+import { accept, db, deleteDish, replaceAll, saveDish, undo, applyMerge, undoCollectionChange, setWantToTry, readCollection, replaceAfterBackup, hasCollectionUndo } from './db';
 import { makeBackup, mergeIncoming, parseBackup } from './domain/backup';
 import type { Dish } from './domain/types';
 
@@ -60,7 +60,7 @@ describe('local collection', () => {
     const saved = (await db.dishes.get('a'))!;
     await deleteDish('a');
     expect(await db.history.count()).toBe(1);
-    await saveDish(saved);
+    await undoCollectionChange();
     expect(await db.dishes.get('a')).toEqual(saved);
   });
 
@@ -72,4 +72,103 @@ describe('local collection', () => {
     expect(await db.dishes.count()).toBe(1);
     expect(await db.history.count()).toBe(1);
   });
+
+  it('recovers the decision from a v1 database before removing the old table', async () => {
+    const old = new Dexie('menury');
+    old.version(1).stores({ dishes: 'id, section', decisions: 'id, date', meta: 'key' });
+    await old.open();
+    await old.table('dishes').add({ ...dish, categories: undefined, section: 'often', meals: ['lunch'], lastCookedAt: '2026-12-01' });
+    await old.table('decisions').add({ id: '2026-12-01:lunch', date: '2026-12-01', tab: 'lunch', dishId: 'a', prevCookedAt: '2026-11-01' });
+    old.close();
+    await db.open();
+    expect(await db.history.count()).toBe(1);
+    expect((await db.history.toArray())[0]).toMatchObject({ tab: 'main', dishName: dish.name });
+    await undo('main');
+    expect((await db.dishes.get('a'))?.lastCookedAt).toBe('2026-11-01');
+  });
+
+  it('retains a known more recent date when an older event is merged or restored', async () => {
+    await db.open();
+    const local = { ...dish, lastCookedAt: '2026-12-10' };
+    const entry = { id: 'older', date: '2026-12-01', tab: 'main' as const, dishId: dish.id, dishName: dish.name, order: 1 };
+    await saveDish(local);
+    await applyMerge(mergeIncoming([local], [local], [], [entry]));
+    await undo('main');
+    expect((await db.dishes.get('a'))?.lastCookedAt).toBe('2026-12-10');
+    await replaceAll([local], [entry]);
+    await undo('main');
+    expect((await db.dishes.get('a'))?.lastCookedAt).toBe('2026-12-10');
+  });
+
+  it('merges two distinct same-day events and restores the previous one', async () => {
+    await db.open();
+    await saveDish(dish);
+    const first = (await accept('main', 'a', '2026-12-01'))!;
+    const second = { ...first, id: 'second', order: first.order + 1 };
+    const snapshot = await readCollection();
+    await applyMerge(mergeIncoming(snapshot.dishes, snapshot.dishes, snapshot.history, [second]), snapshot);
+    expect(await db.history.count()).toBe(2);
+    await undo('main');
+    expect(await db.history.toArray()).toEqual([first]);
+  });
+
+  it('restores a deleted dish with recalculated recency and clears stale undo on replacement', async () => {
+    await db.open();
+    await saveDish(dish);
+    await accept('main', 'a', '2026-12-01');
+    await deleteDish('a');
+    await undo('main');
+    await undoCollectionChange();
+    expect((await db.dishes.get('a'))?.lastCookedAt).toBe('2026-11-01');
+    await deleteDish('a');
+    expect(hasCollectionUndo()).toBe(true);
+    await replaceAll([]);
+    await undoCollectionChange();
+    expect(await db.dishes.count()).toBe(0);
+  });
+
+  it('undoes only the try flag and preserves other edits', async () => {
+    await db.open();
+    await saveDish(dish);
+    await setWantToTry('a', true);
+    await saveDish({ ...dish, wantToTry: true, note: 'Новая заметка' });
+    await undoCollectionChange();
+    expect(await db.dishes.get('a')).toMatchObject({ wantToTry: false, note: 'Новая заметка' });
+  });
+
+  it('keeps the previous journal when copy or confirmation is cancelled or export fails', async () => {
+    await db.open();
+    await saveDish(dish);
+    await accept('main', 'a', '2026-12-01');
+    await deleteDish('a');
+    const before = await readCollection();
+    const incoming = { dishes: [dish], history: [], skipped: 0 };
+    expect(await replaceAfterBackup(incoming, before, async (copy) => {
+      expect(copy).toEqual(before);
+      return false;
+    }, () => true)).toBe(false);
+    expect(await readCollection()).toEqual(before);
+    expect(await replaceAfterBackup(incoming, before, async () => true, () => false)).toBe(false);
+    expect(await readCollection()).toEqual(before);
+    await expect(replaceAfterBackup(incoming, before, async () => { throw new Error('Export failed'); }, () => true)).rejects.toThrow();
+    expect(await readCollection()).toEqual(before);
+    expect(await replaceAfterBackup(incoming, before, async (copy) => {
+      expect(copy).toEqual(before);
+      return true;
+    }, () => true)).toBe(true);
+    expect(await db.history.count()).toBe(0);
+    expect(await db.dishes.count()).toBe(1);
+  });
+
+  it('rejects replacement when collection changes after export', async () => {
+    await db.open();
+    await saveDish(dish);
+    const before = await readCollection();
+    await expect(replaceAfterBackup({ dishes: [], history: [], skipped: 0 }, before, async () => {
+      await saveDish({ ...dish, note: 'Правка после открытия импорта' });
+      return true;
+    }, () => true)).rejects.toThrow('Collection changed');
+    expect((await db.dishes.get('a'))?.note).toBe('Правка после открытия импорта');
+  });
+
 });

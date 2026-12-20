@@ -45,7 +45,7 @@ export function Settings({ theme, setTheme }: { theme: ThemePref; setTheme: (t: 
             <span className="settings-link__text">
               <span className="settings-link__title">Статистика</span>
               <span className="field__hint">
-                {monthCount ? `За месяц: ${monthCount} ${plural(monthCount, ['решение', 'решения', 'решений'])}` : 'Что вы едите чаще всего'}
+                {monthCount ? `За месяц: ${monthCount} ${plural(monthCount, ['решение', 'решения', 'решений'])}` : 'Что вы выбираете чаще всего'}
               </span>
             </span>
             <span className="settings-link__arrow" aria-hidden="true">›</span>

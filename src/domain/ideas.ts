@@ -1,5 +1,7 @@
-import { addDays } from './dates';
+import { addDays, toLocalDate } from './dates';
 import type { Dish, Feature, IdeaTab } from './types';
+
+export const FORGOTTEN_DAYS = 14;
 
 export type IdeaFilter = Feature | 'fast' | 'forgotten' | 'new';
 export const FILTER_LABELS: Record<IdeaFilter, string> = {
@@ -11,13 +13,13 @@ export function tabForTime(now: Date): IdeaTab {
   return now.getHours() < 11 ? 'breakfast' : 'main';
 }
 
-export function candidatesFor(dishes: Dish[], tab: IdeaTab, filters: IdeaFilter[] = [], today = ''): Dish[] {
+export function candidatesFor(dishes: Dish[], tab: IdeaTab, filters: IdeaFilter[] = [], today = toLocalDate(new Date())): Dish[] {
   return dishes.filter((dish) => dish.categories.includes(tab)
     && dish.wantToTry === filters.includes('new')
     && filters.every((filter) => {
       if (filter === 'new') return true;
       if (filter === 'fast') return dish.cookTime === 'fast';
-      if (filter === 'forgotten') return !!dish.lastCookedAt && dish.lastCookedAt <= addDays(today, -14);
+      if (filter === 'forgotten') return !!dish.lastCookedAt && dish.lastCookedAt <= addDays(today, -FORGOTTEN_DAYS);
       return dish.features.includes(filter);
     }));
 }
@@ -55,4 +57,13 @@ function shuffle<T>(items: T[], random: () => number): T[] {
     [a[i], a[j]] = [a[j], a[i]];
   }
   return a;
+}
+
+export function alternativeIdeas(order: Dish[], currentId: string | undefined, expanded: boolean) {
+  const others = order.filter((dish) => dish.id !== currentId);
+  return {
+    visible: expanded ? others : others.slice(0, 6),
+    hidden: Math.max(0, others.length - 6),
+    total: others.length,
+  };
 }

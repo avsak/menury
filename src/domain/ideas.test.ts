@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { candidatesFor, ideaOrder, tabForTime } from './ideas';
+import { alternativeIdeas, candidatesFor, ideaOrder, tabForTime } from './ideas';
 import type { Dish } from './types';
 
 const dish = (name: string, extra: Partial<Dish> = {}): Dish => ({
@@ -98,4 +98,15 @@ it('intersects filters and includes exactly fourteen days, excluding unknown dat
     dish('other', { lastCookedAt: '2026-12-01', cookTime: 'fast', features: ['easy'] }),
   ];
   expect(candidatesFor(dishes, 'breakfast', ['fast', 'forgotten', 'easy', 'batch'], '2026-12-16').map(d => d.id)).toEqual(['14']);
+});
+
+it.each([0, 1, 7, 8])('shows up to six alternatives for %i candidates', (count) => {
+  const order = Array.from({ length: count }, (_, i) => dish(String(i)));
+  const current = order[0]?.id;
+  const collapsed = alternativeIdeas(order, current, false);
+  expect(collapsed.visible).toHaveLength(Math.min(6, Math.max(0, count - 1)));
+  expect(collapsed.hidden).toBe(Math.max(0, count - 7));
+  const expanded = alternativeIdeas(order, current, true);
+  expect(expanded.visible).toEqual(order.slice(1));
+  expect(expanded.visible.map((d) => d.id)).not.toContain(current);
 });

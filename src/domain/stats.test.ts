@@ -59,3 +59,9 @@ describe('journalByDay', () => {
     ]);
   });
 });
+
+it('orders choices within the same date and category by recorded order', () => {
+  const first = { ...e('2026-12-14', 'main', 'a'), id: 'z', order: 1 };
+  const second = { ...e('2026-12-14', 'main', 'b'), id: 'a', order: 2 };
+  expect(journalByDay([second, first], 1)[0].entries).toEqual([first, second]);
+});

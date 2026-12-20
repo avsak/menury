@@ -30,13 +30,13 @@ export function useRoute(): Route {
   return { path, params: new URLSearchParams(query) };
 }
 
-export function navigate(to: string, opts: { replace?: boolean } = {}): void {
+export function navigate(to: string, opts: { replace?: boolean; scroll?: boolean } = {}): void {
   const depth = (history.state?.depth ?? 0) + (opts.replace ? 0 : 1);
   const state = { depth: opts.replace ? history.state?.depth ?? 0 : depth };
   if (opts.replace) history.replaceState(state, '', `#${to}`);
   else history.pushState(state, '', `#${to}`);
   window.dispatchEvent(new Event(CHANGE));
-  window.scrollTo(0, 0);
+  if (opts.scroll !== false) window.scrollTo(0, 0);
 }
 
 /** Back inside the app; if the screen was opened directly, go to `fallback`. */

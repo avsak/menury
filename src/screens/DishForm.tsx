@@ -9,12 +9,12 @@ import { goBack } from '../router';
 import { CoverThumb } from '../ui/Cover';
 import { CategoryPicker } from '../ui/CategoryPicker';
 import { FILTER_LABELS } from '../domain/ideas';
-import { offerUndo } from './Dishes';
 import { CoverPicker, TopBar } from './CoverPicker';
 
 /** «Новое блюдо» (id = "new") and editing an existing dish. */
 export function DishForm({ id, params }: { id: string; params: URLSearchParams }) {
   const isNew = id === 'new';
+  const [blank] = useState(() => blankDish(params));
   const existing = useLiveQuery(() => (isNew ? null : db.dishes.get(id).then((d) => d ?? null)), [id]);
 
   if (!isNew && existing === undefined) return <div className="screen" />;
@@ -27,7 +27,7 @@ export function DishForm({ id, params }: { id: string; params: URLSearchParams }
     );
   }
 
-  const initial: Dish = existing ?? blankDish(params);
+  const initial: Dish = existing ?? blank;
   return <Form key={initial.id} initial={initial} isNew={isNew} />;
 }
 
@@ -77,9 +77,6 @@ function Form({ initial, isNew }: { initial: Dish; isNew: boolean }) {
     if (!canSave) return;
     try {
       await saveDish({ ...draft, name: draft.name.trim(), note: draft.note?.trim() || undefined, link: draft.link?.trim() || undefined });
-      if (!isNew && initial.wantToTry !== draft.wantToTry) offerUndo(async () => {
-        await db.dishes.update(initial.id, { wantToTry: initial.wantToTry });
-      });
       goBack('/dishes');
     } catch {
       setError('Не получилось сохранить блюдо. Попробуй ещё раз.');
@@ -90,7 +87,6 @@ function Form({ initial, isNew }: { initial: Dish; isNew: boolean }) {
     if (!confirm(`Удалить «${initial.name}»?`)) return;
     try {
       await deleteDish(initial.id);
-      offerUndo(() => saveDish(initial));
       goBack('/dishes');
     } catch { setError('Не получилось удалить блюдо'); }
   };

@@ -1,3 +1,4 @@
+import { compareHistory, inferOriginalDate, reconcileDish } from './history';
 import { CATEGORIES, FEATURES } from './types';
 import type { Category, Dish, HistoryEntry } from './types';
 
@@ -19,19 +20,51 @@ export function migrateDish(dish: Record<string, unknown>): Dish {
   } as Dish;
 }
 
-export function compareHistory(a: HistoryEntry, b: HistoryEntry): number {
-  return a.date.localeCompare(b.date) || a.order - b.order || a.id.localeCompare(b.id);
+export interface LegacyHistoryEntry {
+  id: string;
+  date: string;
+  tab: string;
+  dishId: string;
+  dishName: string;
+  order?: number;
+  updatedAt?: unknown;
 }
 
-export function migrateHistory(entries: Record<string, unknown>[]): HistoryEntry[] {
+export function migrateHistory(entries: LegacyHistoryEntry[]): HistoryEntry[] {
   const oldOrder = ['breakfast', 'lunch', 'dinner', 'treats'];
-  return [...entries].sort((a, b) => String(a.date).localeCompare(String(b.date))
-    || String(a.updatedAt ?? '').localeCompare(String(b.updatedAt ?? ''))
-    || oldOrder.indexOf(String(a.tab)) - oldOrder.indexOf(String(b.tab))
-    || String(a.id).localeCompare(String(b.id)))
-    .map(({ updatedAt, ...entry }, index) => ({
-      ...entry,
-      tab: categoryFor(entry.tab),
-      order: typeof entry.order === 'number' ? entry.order : index + 1,
-    } as HistoryEntry));
+  return [...entries].sort((a, b) => a.date.localeCompare(b.date)
+    || (typeof a.updatedAt === 'string' && typeof b.updatedAt === 'string' ? a.updatedAt.localeCompare(b.updatedAt) : 0)
+    || oldOrder.indexOf(a.tab) - oldOrder.indexOf(b.tab)
+    || a.id.localeCompare(b.id))
+    .flatMap((entry, index) => {
+      const tab = categoryFor(entry.tab);
+      if (!tab) return [];
+      return [{
+        id: entry.id, date: entry.date, tab, dishId: entry.dishId, dishName: entry.dishName,
+        order: Number.isSafeInteger(entry.order) ? entry.order! : index + 1,
+      }];
+    }).sort(compareHistory);
+}
+
+interface LegacyDecision extends Omit<LegacyHistoryEntry, 'dishName'> {
+  prevCookedAt?: string;
+}
+
+export function migrateCollection(rows: Record<string, unknown>[], entries: LegacyHistoryEntry[], decisions: LegacyDecision[]) {
+  const dishes = rows.map(migrateDish);
+  const known = new Set(entries.map((entry) => entry.id));
+  const recovered = decisions.filter((decision) => !known.has(decision.id)).map((decision) => ({
+    ...decision,
+    dishName: dishes.find((dish) => dish.id === decision.dishId)?.name ?? '',
+  })).filter((entry) => !!entry.dishName);
+  const history = migrateHistory([...entries, ...recovered]);
+  return {
+    history,
+    dishes: dishes.map((dish) => {
+      const first = history.filter((entry) => entry.dishId === dish.id).sort(compareHistory)[0];
+      const previous = decisions.find((decision) => decision.id === first?.id)?.prevCookedAt;
+      const original = typeof previous === 'string' ? previous : inferOriginalDate(dish, history);
+      return reconcileDish(dish, history, original);
+    }),
+  };
 }
