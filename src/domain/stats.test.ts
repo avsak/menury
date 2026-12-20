@@ -4,21 +4,21 @@ import type { Dish, HistoryEntry } from './types';
 
 const today = '2026-12-17';
 const dish = (id: string, name: string, lastCookedAt?: string): Dish => ({
-  id, name, section: 'often', meals: ['dinner'], cover: { art: 2, color: 1 }, createdAt: '2026-01-01T00:00:00Z',
+  id, name, categories: ['main'], features: [], wantToTry: false, cover: { art: 2, color: 1 }, createdAt: '2026-01-01T00:00:00Z',
   ...(lastCookedAt ? { lastCookedAt } : {}),
 });
 const e = (date: string, tab: HistoryEntry['tab'], dishId: string, dishName = dishId): HistoryEntry => ({
-  id: `${date}:${tab}`, date, tab, dishId, dishName,
+  id: `${date}:${tab}`, date, tab, dishId, dishName, order: 1,
 });
 
 describe('computeStats', () => {
   const dishes = [dish('borsch', 'Борщ'), dish('plov', 'Плов')];
   const history = [
-    e('2026-12-17', 'dinner', 'borsch'),
-    e('2026-12-15', 'dinner', 'plov'),
-    e('2026-12-14', 'dinner', 'borsch'),
+    e('2026-12-17', 'main', 'borsch'),
+    e('2026-12-15', 'main', 'plov'),
+    e('2026-12-14', 'main', 'borsch'),
     e('2026-12-14', 'treats', 'pizza', 'Пицца'),
-    e('2026-11-01', 'lunch', 'plov'),
+    e('2026-11-01', 'main', 'plov'),
   ];
 
   it('counts within the period', () => {
@@ -27,7 +27,7 @@ describe('computeStats', () => {
     expect(s.cooked).toBe(3);
     expect(s.ordered).toBe(1);
     expect(s.distinct).toBe(3);
-    expect(s.byTab).toEqual({ breakfast: 0, lunch: 0, dinner: 3, treats: 1 });
+    expect(s.byTab).toEqual({ breakfast: 0, main: 3, salads: 0, desserts: 0, snacks: 0, treats: 1 });
     expect(s.top.map((d) => [d.name, d.count])).toEqual([['Борщ', 2], ['Плов', 1], ['Пицца', 1]]);
   });
 
@@ -52,10 +52,10 @@ describe('forgotten', () => {
 
 describe('journalByDay', () => {
   it('groups by day, newest first, meals in order', () => {
-    const days = journalByDay([e('2026-12-14', 'dinner', 'a'), e('2026-12-15', 'lunch', 'b'), e('2026-12-14', 'breakfast', 'c')], 10);
+    const days = journalByDay([e('2026-12-14', 'main', 'a'), e('2026-12-15', 'main', 'b'), e('2026-12-14', 'breakfast', 'c')], 10);
     expect(days.map((d) => [d.date, d.entries.map((x) => x.tab)])).toEqual([
-      ['2026-12-15', ['lunch']],
-      ['2026-12-14', ['breakfast', 'dinner']],
+      ['2026-12-15', ['main']],
+      ['2026-12-14', ['breakfast', 'main']],
     ]);
   });
 });

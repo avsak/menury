@@ -1,6 +1,6 @@
 import { addDays } from './dates';
-import { IDEA_TABS } from './types';
-import type { Cover, Dish, HistoryEntry, IdeaTab } from './types';
+import { CATEGORIES } from './types';
+import type { Cover, Dish, HistoryEntry, Category } from './types';
 
 export type StatsPeriod = 'week' | 'month' | 'year' | 'all';
 export const STATS_PERIODS: StatsPeriod[] = ['week', 'month', 'year', 'all'];
@@ -29,7 +29,7 @@ export interface Stats {
   /** «Заказываем!» on the treats tab. */
   ordered: number;
   distinct: number;
-  byTab: Record<IdeaTab, number>;
+  byTab: Record<Category, number>;
   /** Most chosen first; ties — the more recent first. */
   top: DishCount[];
 }
@@ -39,7 +39,7 @@ export function computeStats(history: HistoryEntry[], dishes: Dish[], today: str
   const entries = history.filter((e) => (!start || e.date >= start) && e.date <= today);
   const byId = new Map(dishes.map((d) => [d.id, d]));
 
-  const byTab = Object.fromEntries(IDEA_TABS.map((t) => [t, 0])) as Record<IdeaTab, number>;
+  const byTab = Object.fromEntries(CATEGORIES.map((t) => [t, 0])) as Record<Category, number>;
   const groups = new Map<string, DishCount>();
   for (const e of entries) {
     byTab[e.tab]++;
@@ -70,7 +70,7 @@ export function computeStats(history: HistoryEntry[], dishes: Dish[], today: str
 export function forgotten(dishes: Dish[], today: string, minDays = 14, limit = 5): Dish[] {
   const border = addDays(today, -minDays);
   return dishes
-    .filter((d) => d.section === 'often' && d.lastCookedAt && d.lastCookedAt <= border)
+    .filter((d) => !d.wantToTry && d.lastCookedAt && d.lastCookedAt <= border)
     .sort((a, b) => a.lastCookedAt!.localeCompare(b.lastCookedAt!))
     .slice(0, limit);
 }
@@ -79,7 +79,7 @@ export function forgotten(dishes: Dish[], today: string, minDays = 14, limit = 5
 export function journalByDay(history: HistoryEntry[], limitDays: number): { date: string; entries: HistoryEntry[] }[] {
   const days = new Map<string, HistoryEntry[]>();
   const sorted = [...history].sort(
-    (a, b) => b.date.localeCompare(a.date) || IDEA_TABS.indexOf(a.tab) - IDEA_TABS.indexOf(b.tab),
+    (a, b) => b.date.localeCompare(a.date) || CATEGORIES.indexOf(a.tab) - CATEGORIES.indexOf(b.tab),
   );
   for (const e of sorted) {
     if (!days.has(e.date)) {

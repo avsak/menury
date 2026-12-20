@@ -1,18 +1,25 @@
 import { addDays } from './dates';
-import type { Dish, IdeaTab, Meal } from './types';
+import type { Dish, Feature, IdeaTab } from './types';
 
-/** Tab to open by time of day: before 11 — breakfast, before 16 — lunch, then dinner. */
-export function tabForTime(now: Date): Meal {
-  const h = now.getHours();
-  if (h < 11) return 'breakfast';
-  if (h < 16) return 'lunch';
-  return 'dinner';
+export type IdeaFilter = Feature | 'fast' | 'forgotten' | 'new';
+export const FILTER_LABELS: Record<IdeaFilter, string> = {
+  fast: '⚡ Быстро', easy: '✨ Без хлопот', batch: '🍲 На несколько дней',
+  light: '🌿 Лёгкое', noCook: '🥪 Без готовки', forgotten: 'Давно не ели', new: 'Новенькое',
+};
+
+export function tabForTime(now: Date): IdeaTab {
+  return now.getHours() < 11 ? 'breakfast' : 'main';
 }
 
-/** Dishes that can be suggested on a tab. */
-export function candidatesFor(dishes: Dish[], tab: IdeaTab): Dish[] {
-  if (tab === 'treats') return dishes.filter((d) => d.section === 'treats');
-  return dishes.filter((d) => d.section === 'often' && d.meals.includes(tab));
+export function candidatesFor(dishes: Dish[], tab: IdeaTab, filters: IdeaFilter[] = [], today = ''): Dish[] {
+  return dishes.filter((dish) => dish.categories.includes(tab)
+    && dish.wantToTry === filters.includes('new')
+    && filters.every((filter) => {
+      if (filter === 'new') return true;
+      if (filter === 'fast') return dish.cookTime === 'fast';
+      if (filter === 'forgotten') return !!dish.lastCookedAt && dish.lastCookedAt <= addDays(today, -14);
+      return dish.features.includes(filter);
+    }));
 }
 
 /**
@@ -39,15 +46,6 @@ export function ideaOrder(candidates: Dish[], today: string, random: () => numbe
     order.push(pool.splice(i, 1)[0]);
   }
   return [...order, ...recent];
-}
-
-/** One recipe from «Попробовать» for the «Что-то новое?» tile: one that fits the tab if possible. */
-export function tryPickFor(dishes: Dish[], tab: IdeaTab): Dish | undefined {
-  const tries = dishes
-    .filter((d) => d.section === 'try')
-    .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
-  if (tab === 'treats') return tries[0];
-  return tries.find((d) => d.meals.includes(tab)) ?? tries[0];
 }
 
 function shuffle<T>(items: T[], random: () => number): T[] {

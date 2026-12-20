@@ -27,25 +27,25 @@ describe('period', () => {
 describe('lastCookedLabel', () => {
   const today = '2026-12-16';
   it('speaks about cooking for regular dishes', () => {
-    expect(lastCookedLabel({ section: 'often', lastCookedAt: '2026-12-07' }, today)).toBe('не было 9 дней');
-    expect(lastCookedLabel({ section: 'often', lastCookedAt: '2026-12-15' }, today)).toBe('готовили вчера');
-    expect(lastCookedLabel({ section: 'often', lastCookedAt: '2026-12-16' }, today)).toBe('готовили сегодня');
-    expect(lastCookedLabel({ section: 'often' }, today)).toBe('ещё не готовили');
+    expect(lastCookedLabel({ lastCookedAt: '2026-12-07' }, today)).toBe('выбирали 9 дней назад');
+    expect(lastCookedLabel({ lastCookedAt: '2026-12-15' }, today)).toBe('выбирали вчера');
+    expect(lastCookedLabel({ lastCookedAt: '2026-12-16' }, today)).toBe('выбирали сегодня');
+    expect(lastCookedLabel({}, today)).toBe('ещё не выбирали');
   });
 
   it('speaks about ordering for treats', () => {
-    expect(lastCookedLabel({ section: 'treats', lastCookedAt: '2026-11-25' }, today)).toBe('заказывали 3 недели назад');
-    expect(lastCookedLabel({ section: 'treats' }, today)).toBe('ещё не заказывали');
+    expect(lastCookedLabel({ lastCookedAt: '2026-11-25' }, today)).toBe('выбирали 3 недели назад');
+    expect(lastCookedLabel({}, today)).toBe('ещё не выбирали');
   });
 
   it('crosses month and year boundaries', () => {
-    expect(lastCookedLabel({ section: 'often', lastCookedAt: '2025-12-31' }, '2026-01-02')).toBe('не было 2 дня');
+    expect(lastCookedLabel({ lastCookedAt: '2025-12-31' }, '2026-01-02')).toBe('выбирали 2 дня назад');
   });
 });
 
 describe('dishMeta', () => {
   it('joins cook time and last cooked', () => {
-    const d = { section: 'often', cookTime: 'hour', lastCookedAt: '2026-12-02' } as Dish;
-    expect(dishMeta(d, '2026-12-16')).toBe('до часа · не было 2 недели');
+    const d = { cookTime: 'hour', lastCookedAt: '2026-12-02' } as Dish;
+    expect(dishMeta(d, '2026-12-16')).toBe('до часа · выбирали 2 недели назад');
   });
 });

@@ -13,10 +13,10 @@ export const COVER_COLORS = [
 /** Illustration names (illustrations/index.json). Index = Cover.art. */
 export const ART_NAMES = [
   'Яичница', 'Блины', 'Суп', 'Паста', 'Салат', 'Курица', 'Рыба', 'Пельмени',
-  'Торт', 'Пицца', 'Бургер', 'Суши', 'Кофе', 'Канапе', 'Блюдо',
+  'Торт', 'Пицца', 'Бургер', 'Суши', 'Кофе', 'Канапе', 'Блюдо', 'Овощной салат', 'Мороженое',
 ] as const;
 
 export const COLOR_COUNT = COVER_COLORS.length;
 export const ART_COUNT = ART_NAMES.length;
 /** «Блюдо под крышкой» goes first in the picker. */
-export const ART_PICKER_ORDER = [14, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13];
+export const ART_PICKER_ORDER = [14, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 15, 16];

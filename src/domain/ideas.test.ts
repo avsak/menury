@@ -1,24 +1,23 @@
 import { describe, expect, it } from 'vitest';
-import { candidatesFor, ideaOrder, tabForTime, tryPickFor } from './ideas';
+import { candidatesFor, ideaOrder, tabForTime } from './ideas';
 import type { Dish } from './types';
 
 const dish = (name: string, extra: Partial<Dish> = {}): Dish => ({
   id: name,
   name,
-  section: 'often',
-  meals: ['breakfast'],
+  categories: ['breakfast'], features: [], wantToTry: false,
   cover: { art: 14, color: 1 },
   createdAt: '2026-01-01T00:00:00.000Z',
   ...extra,
 });
 
 describe('tabForTime', () => {
-  it('picks breakfast before 11, lunch before 16, dinner after', () => {
+  it('picks breakfast before 11, main after', () => {
     expect(tabForTime(new Date(2026, 0, 1, 7))).toBe('breakfast');
     expect(tabForTime(new Date(2026, 0, 1, 10, 59))).toBe('breakfast');
-    expect(tabForTime(new Date(2026, 0, 1, 11))).toBe('lunch');
-    expect(tabForTime(new Date(2026, 0, 1, 15, 59))).toBe('lunch');
-    expect(tabForTime(new Date(2026, 0, 1, 16))).toBe('dinner');
+    expect(tabForTime(new Date(2026, 0, 1, 11))).toBe('main');
+    expect(tabForTime(new Date(2026, 0, 1, 15, 59))).toBe('main');
+    expect(tabForTime(new Date(2026, 0, 1, 16))).toBe('main');
     expect(tabForTime(new Date(2026, 0, 1, 2))).toBe('breakfast');
   });
 });
@@ -26,19 +25,19 @@ describe('tabForTime', () => {
 describe('candidatesFor', () => {
   const dishes = [
     dish('Сырники'),
-    dish('Борщ', { meals: ['lunch', 'dinner'] }),
-    dish('Пицца', { section: 'treats', meals: [] }),
-    dish('Брускетты', { section: 'snacks', meals: [] }),
-    dish('Шакшука', { section: 'try', meals: ['breakfast'] }),
+    dish('Борщ', { categories: ['main'] }),
+    dish('Пицца', { categories: ['treats'] }),
+    dish('Брускетты', { categories: ['snacks'] }),
+    dish('Шакшука', { wantToTry: true, categories: ['breakfast'] }),
   ];
 
   it('takes «often» dishes for the meal', () => {
     expect(candidatesFor(dishes, 'breakfast').map((d) => d.name)).toEqual(['Сырники']);
-    expect(candidatesFor(dishes, 'dinner').map((d) => d.name)).toEqual(['Борщ']);
+    expect(candidatesFor(dishes, 'main').map((d) => d.name)).toEqual(['Борщ']);
   });
 
-  it('takes all treats on the treats tab', () => {
-    expect(candidatesFor(dishes, 'treats').map((d) => d.name)).toEqual(['Пицца']);
+  it('takes only new recipes with new filter', () => {
+    expect(candidatesFor(dishes, 'breakfast', ['new']).map((d) => d.name)).toEqual(['Шакшука']);
   });
 });
 
@@ -90,15 +89,13 @@ describe('ideaOrder', () => {
   });
 });
 
-describe('tryPickFor', () => {
-  const tries = [
-    dish('Тирамису', { section: 'try', meals: [], createdAt: '2026-01-01T00:00:00Z' }),
-    dish('Том ям', { section: 'try', meals: ['lunch'], createdAt: '2026-02-01T00:00:00Z' }),
-  ];
 
-  it('prefers a recipe for the tab, else any', () => {
-    expect(tryPickFor(tries, 'lunch')?.name).toBe('Том ям');
-    expect(tryPickFor(tries, 'dinner')?.name).toBe('Тирамису');
-    expect(tryPickFor([], 'dinner')).toBeUndefined();
-  });
+it('intersects filters and includes exactly fourteen days, excluding unknown dates', () => {
+  const dishes = [
+    dish('13', { lastCookedAt: '2026-12-03', cookTime: 'fast', features: ['easy', 'batch'] }),
+    dish('14', { lastCookedAt: '2026-12-02', cookTime: 'fast', features: ['easy', 'batch'] }),
+    dish('unknown', { cookTime: 'fast', features: ['easy', 'batch'] }),
+    dish('other', { lastCookedAt: '2026-12-01', cookTime: 'fast', features: ['easy'] }),
+  ];
+  expect(candidatesFor(dishes, 'breakfast', ['fast', 'forgotten', 'easy', 'batch'], '2026-12-16').map(d => d.id)).toEqual(['14']);
 });

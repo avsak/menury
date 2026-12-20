@@ -924,7 +924,7 @@ a {
   background: var(--surface);
   border-radius: 22px;
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   align-items: center;
   padding: 0 4px;
 }
@@ -1212,3 +1212,12 @@ a {
   color: var(--muted);
   font-size: 20px;
 }
+
+.category-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+}
+.category-grid .pill { padding-inline: 5px; }
+.collection-row { display: flex; align-items: center; gap: 8px; padding-right: 10px; }
+.collection-row .dish-row { flex: 1; min-width: 0; }

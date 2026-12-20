@@ -1,244 +1,116 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { accept, undo } from '../db';
-import { candidatesFor, ideaOrder, tabForTime, tryPickFor } from '../domain/ideas';
-import { cookTimeLabel, lastCookedLabel, TAB_LABEL } from '../domain/format';
+import { candidatesFor, FILTER_LABELS, ideaOrder, tabForTime } from '../domain/ideas';
+import type { IdeaFilter } from '../domain/ideas';
+import { compareHistory } from '../domain/migration';
+import { cookTimeLabel, lastCookedLabel, TAB_LABEL, plural } from '../domain/format';
 import { IDEA_TABS } from '../domain/types';
-import type { Dish, IdeaTab } from '../domain/types';
-import { useDecisions, useDishes, useToday } from '../hooks';
+import type { IdeaTab } from '../domain/types';
+import { useDishes, useHistory, useToday } from '../hooks';
 import { navigate } from '../router';
 import { Art, coverColor } from '../ui/Cover';
-import { RecipeIcon, ShuffleIcon, SnackIcon } from '../ui/icons';
+import { RecipeIcon, ShuffleIcon, SnackIcon, SettingsIcon } from '../ui/icons';
 import { Segmented } from '../ui/Segmented';
 
-/** Re-pick the tab by time of day if the user hasn't chosen one for this long. */
-const TAB_STICKY_MS = 2 * 60 * 60 * 1000;
-
-/** Survives switching screens: which tab is open and the order of ideas per tab. */
-const session = {
-  day: '',
-  tab: null as IdeaTab | null,
-  tabChosenAt: 0,
-  orders: {} as Partial<Record<IdeaTab, string[]>>,
-  current: {} as Partial<Record<IdeaTab, string>>,
-};
-
-function autoTab(): IdeaTab {
-  if (session.tab && Date.now() - session.tabChosenAt < TAB_STICKY_MS) return session.tab;
-  return tabForTime(new Date());
-}
-
-const KICKER: Record<IdeaTab, [string, string]> = {
-  breakfast: ['Может, на завтрак', 'Сегодня на завтрак'],
-  lunch: ['Может, на обед', 'Сегодня на обед'],
-  dinner: ['Может, на ужин', 'Сегодня на ужин'],
-  treats: ['Может, закажем гадостей?', 'Сегодня заказываем'],
-};
+let sessionTab = tabForTime(new Date());
+let sessionFilters: IdeaFilter[] = [];
 
 export function Ideas() {
   const today = useToday();
   const dishes = useDishes();
-  const decisions = useDecisions(today);
-  const [tab, setTabState] = useState<IdeaTab>(autoTab);
-  const [, rerender] = useState(0);
+  const history = useHistory();
+  const [tab, setTab] = useState<IdeaTab>(sessionTab);
+  const [filters, setFilters] = useState<IdeaFilter[]>(sessionFilters);
+  const [currentId, setCurrentId] = useState<string>();
+  const [acceptedId, setAcceptedId] = useState<string>();
+  const [expanded, setExpanded] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const card = useRef<HTMLElement>(null);
   const roulette = useRoulette();
-
-  // Back from the background after a while → open the tab for the current time.
-  useEffect(() => {
-    const onVisible = () => {
-      if (document.visibilityState === 'visible') setTabState(autoTab());
-    };
-    document.addEventListener('visibilitychange', onVisible);
-    return () => document.removeEventListener('visibilitychange', onVisible);
-  }, []);
-
-  const setTab = (t: IdeaTab) => {
-    roulette.stop();
-    session.tab = t;
-    session.tabChosenAt = Date.now();
-    setTabState(t);
-  };
-
-  if (session.day !== today) {
-    session.day = today;
-    session.orders = {};
-    session.current = {};
-  }
-
-  if (!dishes || !decisions) return <div className="screen" />;
-
-  const candidates = candidatesFor(dishes, tab);
-  const order = syncOrder(tab, candidates, today);
-  const byId = new Map(candidates.map((d) => [d.id, d]));
-  const decision = decisions.find((d) => d.tab === tab && byId.has(d.dishId));
-
-  let currentId = session.current[tab];
-  if (!currentId || !byId.has(currentId)) currentId = decision?.dishId ?? order[0];
-  session.current[tab] = currentId;
-  const current = currentId ? byId.get(currentId) : undefined;
-  const others = order.filter((id) => id !== currentId).map((id) => byId.get(id)!);
-
-  const show = (id: string) => {
-    roulette.stop();
-    session.current[tab] = id;
-    rerender((n) => n + 1);
-  };
-  // «Другая идея»: the card flips through other dishes like a roulette and stops on the next one in order.
+  const order = useMemo(() => ideaOrder(candidatesFor(dishes ?? [], tab, filters, today), today),
+    [dishes, tab, filters, today]);
+  const decision = history?.filter((entry) => entry.tab === tab).sort(compareHistory).at(-1);
+  const current = order.find((dish) => dish.id === currentId) ?? order.find((dish) => dish.id !== decision?.dishId) ?? order[0];
+  const shown = order.find((dish) => dish.id === roulette.flashId) ?? current;
+  const decided = !!decision && decision.id === acceptedId && current?.id === decision.dishId;
+  const others = order.filter((dish) => dish.id !== current?.id);
+  const reset = () => { roulette.stop(); setCurrentId(undefined); setAcceptedId(undefined); setExpanded(false); };
+  const changeFilters = (next: IdeaFilter[]) => { reset(); sessionFilters = next; setFilters(next); };
   const next = () => {
-    const i = order.indexOf(currentId!);
-    const target = order[(i + 1) % order.length];
-    roulette.spin(others.map((d) => d.id), target, () => {
-      session.current[tab] = target;
-      rerender((n) => n + 1);
-    });
+    setAcceptedId(undefined);
+    const target = order[(order.findIndex((dish) => dish.id === current?.id) + 1) % order.length];
+    if (target) roulette.spin(order.map((dish) => dish.id), target.id, () => setCurrentId(target.id));
   };
-  const shown = (roulette.flashId && byId.get(roulette.flashId)) || current;
-
-  const decided = !!current && decision?.dishId === current.id;
-  const onTake = () => {
-    if (!current) return;
-    if (decided) void undo(decision);
-    else void accept(tab, current.id, today);
+  const take = async () => {
+    if (!current || busy) return;
+    setBusy(true);
+    try {
+      const entry = await accept(tab, current.id, today);
+      setCurrentId(current.id);
+      setAcceptedId(entry?.id);
+    } catch { setError('Не получилось сохранить выбор'); }
+    finally { setBusy(false); }
   };
-
-  const tryPick = tryPickFor(dishes, tab);
-  const isTreats = tab === 'treats';
-
-  return (
-    <div className="screen">
-      <Header />
-      <Segmented
-        label="Приём пищи"
-        options={IDEA_TABS.map((t) => ({ value: t, label: TAB_LABEL[t], tone: t }))}
-        value={tab}
-        onChange={setTab}
-      />
-
-      <div className="stack">
-        {current ? (
-          <article
-            className={`idea-card${roulette.spinning ? ' is-spinning' : ''}${roulette.landed ? ' is-landed' : ''}`}
-            style={{ background: coverColor(shown!.cover) }}
-          >
-            <div className="idea-card__top">
-              <div className="idea-card__text">
-                <div className="kicker">{KICKER[tab][decided && !roulette.spinning ? 1 : 0]}</div>
-                <h2 className="idea-card__title" key={roulette.tick} aria-live={roulette.spinning ? 'off' : 'polite'}>
-                  {shown!.name}
-                </h2>
-                <div className="chips-on-cover">
-                  {cookTimeLabel(shown!) && <span>{cookTimeLabel(shown!)}</span>}
-                  <span>{lastCookedLabel(shown!, today)}</span>
-                </div>
-              </div>
-              <div className="idea-card__art" key={`art-${roulette.tick}`}>
-                <Art art={shown!.cover.art} size={100} />
-              </div>
-            </div>
-            <div className="idea-card__actions">
-              <button
-                type="button"
-                className="btn-on-cover btn-roulette"
-                onClick={next}
-                disabled={order.length < 2 || roulette.spinning}
-              >
-                <ShuffleIcon size={18} />
-                Другая идея
-              </button>
-              <button type="button" className="btn-accent" onClick={onTake} aria-pressed={decided} disabled={roulette.spinning}>
-                {decided ? 'Решено ✓' : isTreats ? 'Заказываем!' : 'Принято!'}
-              </button>
-            </div>
-          </article>
-        ) : (
-          <EmptyCard tab={tab} />
-        )}
-
-        {others.length > 0 && (
-          <section className="more">
-            <h3 className="caption">{isTreats ? 'Ещё гадости' : 'Ещё из привычного'}</h3>
-            <div className="chip-wrap">
-              {others.map((d) => (
-                <button key={d.id} type="button" className="chip" onClick={() => show(d.id)}>
-                  {d.name}
-                </button>
-              ))}
-            </div>
-          </section>
-        )}
-
-        <div className="tiles">
-          <a
-            className="tile"
-            href="#/try"
-            onClick={(e) => {
-              e.preventDefault();
-              navigate('/try', { replace: true });
-            }}
-          >
-            <span className="tile__icon tile__icon--dinner">
-              <RecipeIcon size={18} />
-            </span>
-            <span className="tile__text">
-              <span className="tile__label">Что-то новое?</span>
-              <span className="tile__title">{tryPick ? tryPick.name : 'Добавить рецепт'}</span>
-            </span>
-          </a>
-          <a
-            className="tile"
-            href="#/dishes?seg=snacks"
-            onClick={(e) => {
-              e.preventDefault();
-              navigate('/dishes?seg=snacks', { replace: true });
-            }}
-          >
-            <span className="tile__icon tile__icon--breakfast">
-              <SnackIcon size={18} />
-            </span>
-            <span className="tile__text">
-              <span className="tile__label">Ждём гостей?</span>
-              <span className="tile__title">Закуски</span>
-            </span>
-          </a>
-        </div>
-      </div>
-    </div>
-  );
-}
-
-function Header() {
-  return (
-    <header className="screen-header">
-      <h1>Идеи</h1>
+  const cancel = async () => {
+    if (busy) return;
+    setBusy(true);
+    try { await undo(tab); reset(); }
+    catch { setError('Не получилось отменить выбор'); }
+    finally { setBusy(false); }
+  };
+  const tiles = [
+    ['Что-то новое?', 'Попробовать', 'try=1'],
+    ['К чаю?', 'Десерты', 'category=desserts'],
+    ['Ждём гостей?', 'Закуски', 'category=snacks'],
+    ['Не хочется готовить?', 'Гадости', 'category=treats'],
+  ];
+  return <div className="screen">
+    <header className="screen-header screen-header--row"><h1>Идеи</h1>
+      <button className="icon-btn" aria-label="Настройки" onClick={() => navigate('/settings')}><SettingsIcon /></button>
     </header>
-  );
-}
-
-function EmptyCard({ tab }: { tab: IdeaTab }) {
-  const isTreats = tab === 'treats';
-  const section = isTreats ? 'treats' : 'often';
-  const query = isTreats ? `section=${section}` : `section=${section}&meal=${tab}`;
-  return (
-    <article className="empty-card">
-      <h2>{isTreats ? 'Гадостей пока нет' : `На ${TAB_LABEL[tab].toLowerCase()} пока ничего нет`}</h2>
-      <button type="button" className="btn-accent" onClick={() => navigate(`/dish/new?${query}`)}>
-        Добавить блюдо
-      </button>
-    </article>
-  );
-}
-
-/** Keeps the per-tab order stable while dishes are added or removed. */
-function syncOrder(tab: IdeaTab, candidates: Dish[], today: string): string[] {
-  const ids = new Set(candidates.map((d) => d.id));
-  let order = session.orders[tab];
-  if (!order || order.length === 0) {
-    order = ideaOrder(candidates, today).map((d) => d.id);
-  } else {
-    order = order.filter((id) => ids.has(id));
-    for (const d of candidates) if (!order.includes(d.id)) order.push(d.id);
-  }
-  session.orders[tab] = order;
-  return order;
+    <Segmented label="Категория" options={IDEA_TABS.map((t) => ({ value: t, label: TAB_LABEL[t], tone: t }))}
+      value={tab} onChange={(t) => { reset(); sessionTab = t; setTab(t); }} />
+    <div className="chip-wrap">
+      {(Object.keys(FILTER_LABELS) as IdeaFilter[]).map((filter) => <button key={filter} className="pill"
+        aria-pressed={filters.includes(filter)} onClick={() => changeFilters(filters.includes(filter)
+          ? filters.filter((f) => f !== filter) : [...filters, filter])}>{FILTER_LABELS[filter]}</button>)}
+    </div>
+    <div className="stack">
+      {decision && !decided && <div className="panel"><span>Последний выбор · {decision.dishName}</span>
+        <button className="btn-text" disabled={busy} onClick={() => void cancel()}>Отменить выбор</button></div>}
+      {shown && current ? <article ref={card} className="idea-card" style={{ background: coverColor(shown.cover) }}>
+        <div className="idea-card__top"><div className="idea-card__text">
+          <div className="kicker">{TAB_LABEL[tab]}</div><h2 className="idea-card__title">{shown.name}</h2>
+          <div className="chips-on-cover">{cookTimeLabel(shown) && <span>{cookTimeLabel(shown)}</span>}
+            <span>{lastCookedLabel(shown, today)}</span></div></div>
+          <div className="idea-card__art"><Art art={shown.cover.art} size={100} /></div>
+        </div><div className="idea-card__actions">
+          <button className="btn-on-cover btn-roulette" disabled={order.length < 2 || roulette.spinning || busy} onClick={next}>
+            <ShuffleIcon size={18} />{decided ? 'Ещё идеи' : 'Другая идея'}</button>
+          <button className="btn-accent" disabled={decided || busy || roulette.spinning} onClick={() => void take()}>
+            {decided ? 'Решено ✓' : 'Принято!'}</button>
+        </div>{decided && <button className="btn-on-cover" onClick={() => void cancel()} disabled={busy}>Отменить выбор</button>}
+      </article> : dishes && <article className="empty-card"><h2>Нет подходящих блюд</h2>
+        {filters.length ? <button className="btn-accent" onClick={() => changeFilters([])}>Сбросить фильтры</button>
+          : <button className="btn-accent" onClick={() => navigate('/dish/new?category=' + tab)}>Добавить блюдо</button>}
+      </article>}
+      {error && <p role="alert">{error}</p>}
+      {others.length > 0 && <section className="more"><h3 className="caption">Другие варианты</h3>
+        <div className="chip-wrap">{(expanded ? others : others.slice(0, 6)).map((dish) => <button key={dish.id} className="chip"
+          onClick={() => { roulette.stop(); setAcceptedId(undefined); setCurrentId(dish.id);
+            card.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); }}>{dish.name}</button>)}</div>
+        {others.length > 6 && <button className="btn-text" onClick={() => setExpanded(!expanded)}>
+          {expanded ? 'Свернуть' : `Показать ещё ${others.length - 6} ${plural(others.length - 6, ['блюдо', 'блюда', 'блюд'])}`}
+        </button>}
+      </section>}
+      <div className="tiles">{tiles.map(([label, title, query], i) => <a key={query} className="tile" href={'#/dishes?' + query}
+        onClick={(event) => { event.preventDefault(); navigate('/dishes?' + query, { replace: true }); }}>
+        <span className="tile__icon tile__icon--breakfast">{i === 0 ? <RecipeIcon size={18} /> : <SnackIcon size={18} />}</span>
+        <span className="tile__text"><span className="tile__label">{label}</span><span className="tile__title">{title}</span></span>
+      </a>)}</div>
+    </div>
+  </div>;
 }
 
 /** Pauses between flips: fast at first, then slowing down like a wheel. */
@@ -274,9 +146,8 @@ function useRoulette() {
     }
     // Flip through the other dishes in random order, never the same one twice in a row, ending on the target.
     const flips: string[] = [];
-    const rest = pool.filter((id) => id !== target);
     while (flips.length < FLIP_DELAYS.length - 1) {
-      const options = (rest.length ? rest : pool).filter((id) => id !== flips[flips.length - 1]);
+      const options = pool.filter((id) => id !== flips[flips.length - 1]);
       flips.push(options[Math.floor(Math.random() * options.length)]);
     }
     flips.push(target);

@@ -2,15 +2,15 @@ import { useRef, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db, deleteDish, newId, saveDish } from '../db';
 import { continueList } from '../domain/noteList';
-import { COOK_TIME_LABEL, MEAL_LABEL, SECTION_LABEL } from '../domain/format';
-import { COOK_TIMES, DEFAULT_COVER, MEALS, SECTIONS } from '../domain/types';
-import type { Dish, Meal, Section } from '../domain/types';
-import { goBack, navigate } from '../router';
+import { COOK_TIME_LABEL } from '../domain/format';
+import { COOK_TIMES, DEFAULT_COVER, CATEGORIES, FEATURES } from '../domain/types';
+import type { Dish, Category } from '../domain/types';
+import { goBack } from '../router';
 import { CoverThumb } from '../ui/Cover';
-import { Segmented } from '../ui/Segmented';
+import { CategoryPicker } from '../ui/CategoryPicker';
+import { FILTER_LABELS } from '../domain/ideas';
+import { offerUndo } from './Dishes';
 import { CoverPicker, TopBar } from './CoverPicker';
-
-const listFor = (s: Section) => (s === 'try' ? '/try' : `/dishes?seg=${s}`);
 
 /** «Новое блюдо» (id = "new") and editing an existing dish. */
 export function DishForm({ id, params }: { id: string; params: URLSearchParams }) {
@@ -32,13 +32,13 @@ export function DishForm({ id, params }: { id: string; params: URLSearchParams }
 }
 
 function blankDish(params: URLSearchParams): Dish {
-  const section = SECTIONS.includes(params.get('section') as Section) ? (params.get('section') as Section) : 'often';
-  const meal = params.get('meal') as Meal | null;
+  const category = CATEGORIES.find((c) => c === params.get('category'));
   return {
     id: newId(),
     name: '',
-    section,
-    meals: meal && MEALS.includes(meal) ? [meal] : [],
+    categories: category ? [category] : [],
+    features: [],
+    wantToTry: params.has('try'),
     cover: { ...DEFAULT_COVER },
     createdAt: new Date().toISOString(),
   };
@@ -51,16 +51,13 @@ function Form({ initial, isNew }: { initial: Dish; isNew: boolean }) {
   const noteRef = useRef<HTMLTextAreaElement>(null);
   const set = (patch: Partial<Dish>) => setDraft((d) => ({ ...d, ...patch }));
 
-  const hasMeals = draft.section === 'often' || draft.section === 'try';
-  const hasCookTime = draft.section !== 'treats';
-  const needMeal = draft.section === 'often' && draft.meals.length === 0;
-  const canSave = draft.name.trim().length > 0 && !needMeal;
-
+  const [error, setError] = useState('');
+  const canSave = draft.name.trim().length > 0;
   if (pickingCover) {
     return (
       <CoverPicker
         name={draft.name}
-        meals={hasMeals ? draft.meals : []}
+        meals={draft.categories}
         initial={draft.cover}
         onBack={() => setPickingCover(false)}
         onDone={(cover) => {
@@ -71,34 +68,36 @@ function Form({ initial, isNew }: { initial: Dish; isNew: boolean }) {
     );
   }
 
-  const toggleMeal = (m: Meal) =>
-    set({ meals: draft.meals.includes(m) ? draft.meals.filter((x) => x !== m) : MEALS.filter((x) => x === m || draft.meals.includes(x)) });
+  const toggleCategory = (category: Category) => set({
+    categories: draft.categories.includes(category) ? draft.categories.filter((c) => c !== category) : [...draft.categories, category],
+  });
 
   const save = async () => {
     setTried(true);
     if (!canSave) return;
-    const dish: Dish = {
-      ...draft,
-      name: draft.name.trim(),
-      meals: hasMeals ? draft.meals : [],
-      note: draft.note?.trim() || undefined,
-      link: draft.link?.trim() || undefined,
-    };
-    if (!hasCookTime) delete dish.cookTime;
-    for (const k of ['note', 'link', 'cookTime'] as const) if (dish[k] === undefined) delete dish[k];
-    await saveDish(dish);
-    navigate(listFor(dish.section), { replace: true });
+    try {
+      await saveDish({ ...draft, name: draft.name.trim(), note: draft.note?.trim() || undefined, link: draft.link?.trim() || undefined });
+      if (!isNew && initial.wantToTry !== draft.wantToTry) offerUndo(async () => {
+        await db.dishes.update(initial.id, { wantToTry: initial.wantToTry });
+      });
+      goBack('/dishes');
+    } catch {
+      setError('Не получилось сохранить блюдо. Попробуй ещё раз.');
+    }
   };
 
   const remove = async () => {
     if (!confirm(`Удалить «${initial.name}»?`)) return;
-    await deleteDish(initial.id);
-    navigate(listFor(initial.section), { replace: true });
+    try {
+      await deleteDish(initial.id);
+      offerUndo(() => saveDish(initial));
+      goBack('/dishes');
+    } catch { setError('Не получилось удалить блюдо'); }
   };
 
   return (
     <div className="screen screen--form">
-      <TopBar title={isNew ? 'Новое блюдо' : 'Блюдо'} onBack={() => goBack(listFor(initial.section))} />
+      <TopBar title={isNew ? 'Новое блюдо' : 'Блюдо'} onBack={() => goBack('/dishes')} />
       <form
         className="form"
         onSubmit={(e) => {
@@ -107,16 +106,11 @@ function Form({ initial, isNew }: { initial: Dish; isNew: boolean }) {
         }}
       >
         <div className="field">
-          <span className="field__label">{isNew ? 'Куда добавить' : 'Раздел'}</span>
-          <Segmented
-            label="Раздел"
-            columns={2}
-            options={SECTIONS.map((s) => ({ value: s, label: SECTION_LABEL[s] }))}
-            value={draft.section}
-            onChange={(section) => set({ section })}
-          />
+          <span className="field__label">Категория</span>
+          <CategoryPicker selected={draft.categories} onToggle={toggleCategory} />
+          <span className="field__hint">Можно выбрать несколько</span>
+          <button type="button" className="pill" aria-pressed={draft.wantToTry} onClick={() => set({ wantToTry: !draft.wantToTry })}>Хочу попробовать</button>
         </div>
-
         <div className="field">
           <label className="field__label" htmlFor="name">
             Название
@@ -141,32 +135,14 @@ function Form({ initial, isNew }: { initial: Dish; isNew: boolean }) {
           </button>
         </div>
 
-        {hasMeals && (
-          <div className="field">
-            <span className="field__label">Подходит на</span>
-            <div className="meal-toggles">
-              {MEALS.map((m) => (
-                <button
-                  key={m}
-                  type="button"
-                  className={`meal-toggle meal-toggle--${m}`}
-                  aria-pressed={draft.meals.includes(m)}
-                  onClick={() => toggleMeal(m)}
-                >
-                  {MEAL_LABEL[m]}
-                  {draft.meals.includes(m) && ' ✓'}
-                </button>
-              ))}
-            </div>
-            {tried && needMeal ? (
-              <span className="field__error">Выбери хотя бы один приём пищи</span>
-            ) : (
-              <span className="field__hint">Можно выбрать несколько</span>
-            )}
+        <div className="field">
+          <span className="field__label">Особенности</span>
+          <div className="chip-wrap">
+            {FEATURES.map((feature) => <button type="button" key={feature} className="pill"
+              aria-pressed={draft.features.includes(feature)} onClick={() => set({ features: draft.features.includes(feature)
+                ? draft.features.filter((f) => f !== feature) : [...draft.features, feature] })}>{FILTER_LABELS[feature]}</button>)}
           </div>
-        )}
-
-        {hasCookTime && (
+        </div>
           <div className="field">
             <span className="field__label">Сколько готовить</span>
             <div className="pill-row">
@@ -183,11 +159,10 @@ function Form({ initial, isNew }: { initial: Dish; isNew: boolean }) {
               ))}
             </div>
           </div>
-        )}
 
         <div className="field">
           <label className="field__label" htmlFor="link">
-            {draft.section === 'try' ? 'Ссылка на рецепт' : 'Ссылка'}
+            {draft.wantToTry ? 'Ссылка на рецепт' : 'Ссылка'}
           </label>
           <input
             id="link"
@@ -238,6 +213,7 @@ function Form({ initial, isNew }: { initial: Dish; isNew: boolean }) {
           </button>
         )}
       </form>
+      {error && <p role="alert" className="notice">{error}</p>}
       <div className="form-footer">
         <button type="button" className="btn-accent btn-big" onClick={() => void save()}>
           Сохранить

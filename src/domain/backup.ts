@@ -1,10 +1,11 @@
 import { addDays } from './dates';
-import { COOK_TIMES, DEFAULT_COVER, IDEA_TABS, MEALS, SECTIONS } from './types';
-import type { CookTime, Cover, Dish, HistoryEntry, IdeaTab, Meal, Section } from './types';
+import { COOK_TIMES, DEFAULT_COVER } from './types';
+import type { CookTime, Cover, Dish, HistoryEntry } from './types';
+import { categoryFor, compareHistory, migrateDish, migrateHistory } from './migration';
 import { ART_COUNT, COLOR_COUNT } from './palette';
 
-/** 2: adds the cooking journal (`history`). Files of version 1 still load. */
-export const BACKUP_VERSION = 2;
+/** Version 3: categories, features and independently identified decisions. */
+export const BACKUP_VERSION = 3;
 
 export interface Backup {
   app: 'menury';
@@ -17,12 +18,13 @@ export interface Backup {
 export interface ParsedBackup {
   dishes: Dish[];
   history: HistoryEntry[];
+  skipped: number;
 }
 
 export class BackupError extends Error {}
 
 export function makeBackup(dishes: Dish[], history: HistoryEntry[], now: Date): Backup {
-  const sorted = [...history].sort((a, b) => a.id.localeCompare(b.id));
+  const sorted = [...history].sort(compareHistory);
   return { app: 'menury', version: BACKUP_VERSION, exportedAt: now.toISOString(), dishes, history: sorted };
 }
 
@@ -51,7 +53,7 @@ export function parseBackup(text: string, today: string, newId: () => string): P
   for (const item of list) {
     const dish = normalizeDish(item, today, newId);
     if (!dish) continue;
-    if (seen.has(dish.id)) dish.id = newId();
+    if (seen.has(dish.id)) continue;
     seen.add(dish.id);
     dishes.push(dish);
   }
@@ -64,18 +66,20 @@ export function parseBackup(text: string, today: string, newId: () => string): P
     const entry = normalizeEntry(item, names);
     if (entry) history.set(entry.id, entry);
   }
-  return { dishes, history: [...history.values()] };
+  return { dishes, history: migrateHistory([...history.values()] as unknown as Record<string, unknown>[]), skipped: list.length - dishes.length + rawHistory.length - history.size };
 }
 
 function normalizeEntry(item: unknown, names: Map<string, string>): HistoryEntry | null {
   if (!isObject(item)) return null;
   const { date, tab, dishId } = item;
   if (typeof date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return null;
-  if (!IDEA_TABS.includes(tab as IdeaTab)) return null;
+  if (!categoryFor(tab)) return null;
   if (typeof dishId !== 'string' || !dishId) return null;
-  const dishName = names.get(dishId) ?? (typeof item.dishName === 'string' ? item.dishName.trim() : '');
+  const dishName = (typeof item.dishName === 'string' ? item.dishName.trim() : '') || names.get(dishId);
   if (!dishName) return null;
-  return { id: `${date}:${tab}`, date, tab: tab as IdeaTab, dishId, dishName };
+  return { id: typeof item.id === 'string' && item.id ? item.id : `${date}:${tab}`, date,
+    tab, dishId, dishName, order: typeof item.order === 'number' && Number.isFinite(item.order) ? item.order : undefined,
+    updatedAt: item.updatedAt } as HistoryEntry;
 }
 
 export interface NoteUpdate {
@@ -88,7 +92,7 @@ export interface MergePlan {
   fresh: Dish[];
   /** New notes for dishes already in the app. */
   noteUpdates: NoteUpdate[];
-  /** Journal entries to add (days and tabs the app has no entry for). */
+  /** Journal entries with previously unseen identifiers. */
   history: HistoryEntry[];
   /** Existing dishes whose «last cooked» date moves forward because of the added entries. */
   cookedUpdates: { id: string; lastCookedAt: string }[];
@@ -96,10 +100,10 @@ export interface MergePlan {
 
 /**
  * «Добавить новые»: dishes that aren't in the app yet are added; for dishes that already
- * exist (same id, or same name within a section) only the note is taken from the file,
+ * exist (same id, or same name) only the note is taken from the file,
  * and only when the file has a non-empty note that differs. Everything else stays as is.
  *
- * Journal entries are added for days and tabs that have no entry in the app yet (the app's
+ * Journal entries are added for IDs that have no entry in the app yet (the app's
  * own entry wins). Their dish ids are pointed at the matching dish in the app.
  */
 export function mergeIncoming(
@@ -117,6 +121,8 @@ export function mergeIncoming(
     const match = byId.get(d.id) ?? byName.get(nameKey(d));
     if (!match) {
       fresh.push(d);
+      byId.set(d.id, d);
+      byName.set(nameKey(d), d);
       continue;
     }
     idMap.set(d.id, match.id);
@@ -144,7 +150,7 @@ export function mergeIncoming(
 }
 
 function nameKey(d: Dish): string {
-  return `${d.section}:${d.name.trim().toLowerCase().replaceAll('ё', 'е')}`;
+  return d.name.trim().toLowerCase().replaceAll('ё', 'е');
 }
 
 function normalizeDish(item: unknown, today: string, newId: () => string): Dish | null {
@@ -152,14 +158,7 @@ function normalizeDish(item: unknown, today: string, newId: () => string): Dish 
   const name = typeof item.name === 'string' ? item.name.trim() : '';
   if (!name) return null;
 
-  const section: Section = SECTIONS.includes(item.section as Section) ? (item.section as Section) : 'often';
-  const hasMeals = section === 'often' || section === 'try';
-  const meals = hasMeals && Array.isArray(item.meals)
-    ? MEALS.filter((m) => (item.meals as unknown[]).includes(m))
-    : ([] as Meal[]);
-  const cookTime = section !== 'treats' && COOK_TIMES.includes(item.cookTime as CookTime)
-    ? (item.cookTime as CookTime)
-    : undefined;
+  const cookTime = COOK_TIMES.includes(item.cookTime as CookTime) ? item.cookTime as CookTime : undefined;
 
   let lastCookedAt: string | undefined;
   if (typeof item.lastCookedAt === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(item.lastCookedAt)) {
@@ -168,20 +167,20 @@ function normalizeDish(item: unknown, today: string, newId: () => string): Dish 
     lastCookedAt = addDays(today, -Math.round(item.daysSinceCooked));
   }
 
-  const dish: Dish = {
+  const dish = migrateDish({
     id: typeof item.id === 'string' && item.id ? item.id : newId(),
     name,
-    section,
-    meals,
+    categories: item.categories, features: item.features, wantToTry: item.wantToTry, section: item.section, meals: item.meals,
     cover: normalizeCover(item.cover),
     createdAt: typeof item.createdAt === 'string' && !Number.isNaN(Date.parse(item.createdAt))
       ? item.createdAt
       : new Date().toISOString(),
-  };
+  });
   if (cookTime) dish.cookTime = cookTime;
   if (typeof item.note === 'string' && item.note.trim()) dish.note = item.note.trim();
   if (typeof item.link === 'string' && item.link.trim()) dish.link = item.link.trim();
   if (lastCookedAt) dish.lastCookedAt = lastCookedAt;
+  if (typeof item.originalCookedAt === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(item.originalCookedAt)) dish.originalCookedAt = item.originalCookedAt;
   return dish;
 }
 

@@ -4,8 +4,8 @@ import { db } from '../db';
 import { dayLabel, lastCookedLabel, plural, TAB_LABEL, timesLabel } from '../domain/format';
 import { computeStats, forgotten, journalByDay, STATS_PERIODS } from '../domain/stats';
 import type { StatsPeriod } from '../domain/stats';
-import { IDEA_TABS } from '../domain/types';
-import type { IdeaTab } from '../domain/types';
+import { CATEGORIES } from '../domain/types';
+import type { Category } from '../domain/types';
 import { useDishes, useToday } from '../hooks';
 import { goBack, navigate } from '../router';
 import { CoverThumb } from '../ui/Cover';
@@ -15,7 +15,7 @@ import { TopBar } from './CoverPicker';
 const PERIOD_LABEL: Record<StatsPeriod, string> = { week: 'Неделя', month: 'Месяц', year: 'Год', all: 'Всё время' };
 const TOP_LIMIT = 10;
 const JOURNAL_DAYS = 14;
-const TONE: Record<IdeaTab, string> = { breakfast: 'breakfast', lunch: 'lunch', dinner: 'dinner', treats: 'treat' };
+const TONE: Record<Category, string> = { breakfast: 'breakfast', main: 'lunch', salads: 'dinner', desserts: 'treat', snacks: 'breakfast', treats: 'treat' };
 
 export function Stats() {
   const today = useToday();
@@ -26,7 +26,7 @@ export function Stats() {
   if (!dishes || !history) return <div className="screen screen--form" />;
 
   const stats = computeStats(history, dishes, today, period);
-  const byTabMax = Math.max(1, ...IDEA_TABS.map((t) => stats.byTab[t]));
+  const byTabMax = Math.max(1, ...CATEGORIES.map((t) => stats.byTab[t]));
   const top = stats.top.slice(0, TOP_LIMIT);
   const topMax = Math.max(1, ...top.map((d) => d.count));
   const old = forgotten(dishes, today);
@@ -41,7 +41,7 @@ export function Stats() {
           <section className="panel stats-empty">
             <h2>Пока пусто</h2>
             <p className="panel__text">
-              Нажимай «Принято!» на экране «Идеи» — здесь появится, что вы едите чаще всего и что давно не готовили.
+              Нажимай «Принято!» на экране «Идеи» — здесь появится, что вы выбирали чаще всего и что давно не выбирали.
             </p>
             <button type="button" className="btn-accent" onClick={() => navigate('/ideas', { replace: true })}>
               К идеям
@@ -58,8 +58,8 @@ export function Stats() {
           />
 
           <div className="stat-tiles">
-            <Tile value={stats.cooked} label={plural(stats.cooked, ['раз готовили', 'раза готовили', 'раз готовили'])} />
-            <Tile value={stats.ordered} label={plural(stats.ordered, ['раз заказывали', 'раза заказывали', 'раз заказывали'])} />
+            <Tile value={stats.cooked} label={plural(stats.cooked, ['раз выбирали', 'раза выбирали', 'раз выбирали'])} />
+            <Tile value={stats.ordered} label={plural(stats.ordered, ['раз выбирали гадости', 'раза выбирали гадости', 'раз выбирали гадости'])} />
             <Tile value={stats.distinct} label={plural(stats.distinct, ['разное блюдо', 'разных блюда', 'разных блюд'])} />
           </div>
 
@@ -68,9 +68,9 @@ export function Stats() {
           ) : (
             <>
               <section className="panel">
-                <h2 className="caption">По приёмам пищи</h2>
+                <h2 className="caption">По категориям</h2>
                 <ul className="bars">
-                  {IDEA_TABS.map((t) => (
+                  {CATEGORIES.map((t) => (
                     <li key={t} className="bar-row">
                       <span className="bar-row__label">{TAB_LABEL[t]}</span>
                       <Bar value={stats.byTab[t]} max={byTabMax} tone={TONE[t]} />
@@ -96,7 +96,7 @@ export function Stats() {
                           <span className="top-row__name">{d.name}</span>
                           <Bar value={d.count} max={topMax} />
                         </span>
-                        <span className="top-row__count">{timesLabel(d.count)}</span>
+                        <span className="top-row__count">Выбирали {timesLabel(d.count)}</span>
                       </button>
                     </li>
                   ))}
@@ -107,7 +107,7 @@ export function Stats() {
 
           {old.length > 0 && (
             <section className="panel">
-              <h2 className="caption">Давно не было</h2>
+              <h2 className="caption">Давно не выбирали</h2>
               <ul className="top-list">
                 {old.map((d) => (
                   <li key={d.id}>

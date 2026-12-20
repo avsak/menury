@@ -1,13 +1,13 @@
 import { useState } from 'react';
-import { MEAL_LABEL } from '../domain/format';
+import { TAB_LABEL } from '../domain/format';
 import { ART_NAMES, ART_PICKER_ORDER, COVER_COLORS } from '../domain/palette';
-import type { Cover, Meal } from '../domain/types';
+import type { Cover, Category } from '../domain/types';
 import { Art } from '../ui/Cover';
 import { BackIcon } from '../ui/icons';
 
 interface Props {
   name: string;
-  meals: Meal[];
+  meals: Category[];
   initial: Cover;
   onDone: (cover: Cover) => void;
   onBack: () => void;
@@ -28,7 +28,7 @@ export function CoverPicker({ name, meals, initial, onDone, onBack }: Props) {
             {meals.length > 0 && (
               <div className="chips-on-cover">
                 {meals.map((m) => (
-                  <span key={m}>{MEAL_LABEL[m]}</span>
+                  <span key={m}>{TAB_LABEL[m]}</span>
                 ))}
               </div>
             )}

@@ -1,11 +1,9 @@
 import { navigate } from '../router';
-import { IdeasIcon, ListIcon, RecipeIcon, SettingsIcon } from './icons';
+import { IdeasIcon, ListIcon } from './icons';
 
 const ITEMS = [
   { path: '/ideas', label: 'Идеи', Icon: IdeasIcon },
   { path: '/dishes', label: 'Мои блюда', Icon: ListIcon },
-  { path: '/try', label: 'Попробовать', Icon: RecipeIcon },
-  { path: '/settings', label: 'Настройки', Icon: SettingsIcon },
 ];
 
 export function BottomNav({ current }: { current: string }) {

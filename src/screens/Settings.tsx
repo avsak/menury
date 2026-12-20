@@ -9,6 +9,8 @@ import { addDays } from '../domain/dates';
 import type { ThemePref } from '../theme';
 import { exportBackup, ImportButton, LAST_EXPORT_KEY } from '../ui/backup';
 import { DownloadIcon, UploadIcon } from '../ui/icons';
+import { TopBar } from './CoverPicker';
+import { goBack } from '../router';
 import { Segmented } from '../ui/Segmented';
 
 const THEME_HINT: Record<ThemePref, string> = {
@@ -35,9 +37,7 @@ export function Settings({ theme, setTheme }: { theme: ThemePref; setTheme: (t: 
 
   return (
     <div className="screen">
-      <header className="screen-header">
-        <h1>Настройки</h1>
-      </header>
+      <TopBar title="Настройки" onBack={() => goBack('/ideas')} />
 
       <div className="stack">
         <section className="panel">
@@ -68,10 +68,11 @@ export function Settings({ theme, setTheme }: { theme: ThemePref; setTheme: (t: 
           <span className="field__hint">{THEME_HINT[theme]}</span>
         </section>
 
+
         <section className="panel">
           <span className="field__label">Резервная копия</span>
           <p className="panel__text">
-            Блюда и журнал для статистики хранятся только на этом телефоне. Сохраняй файл время от времени — в «Файлы» или iCloud Drive.
+            Файл с блюдами и журналом — запасная копия на всякий случай. Сохраняй его время от времени в «Файлы» или iCloud Drive.
           </p>
           <div className="backup-actions">
             <button type="button" className="btn-accent" onClick={() => void onExport()} disabled={!count && !journalCount}>

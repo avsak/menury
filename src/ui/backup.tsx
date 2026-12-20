@@ -43,7 +43,7 @@ const entriesWord = (n: number) => `${n} ${plural(n, ['запись', 'запи�
 
 /** «В файле 21 блюдо и 40 записей журнала». */
 function fileSummary({ dishes, history }: ParsedBackup): string {
-  return history.length ? `${dishesWord(dishes.length)} и ${entriesWord(history.length)} журнала` : dishesWord(dishes.length);
+  return `${dishesWord(dishes.length)} и ${entriesWord(history.length)} журнала`;
 }
 
 /** Button that picks a file and loads dishes from it, asking how to merge when the list isn't empty. */
@@ -57,20 +57,15 @@ export function ImportButton({
   onDone?: (message: string) => void;
 }) {
   const input = useRef<HTMLInputElement>(null);
-  const [pending, setPending] = useState<{ file: ParsedBackup; plan: MergePlan; existing: number } | null>(null);
+  const [pending, setPending] = useState<{ file: ParsedBackup; plan: MergePlan; existing: number; existingHistory: number } | null>(null);
 
   const onFile = async (file: File | undefined) => {
     if (!file) return;
     try {
       const parsed = parseBackup(await file.text(), toLocalDate(new Date()), newId);
       const [existing, history] = await Promise.all([db.dishes.toArray(), db.history.toArray()]);
-      if (existing.length === 0 && history.length === 0) {
-        await replaceAll(parsed.dishes, parsed.history);
-        onDone?.(`Загружено: ${fileSummary(parsed)}`);
-      } else {
-        const plan = mergeIncoming(existing, parsed.dishes, history, parsed.history);
-        setPending({ file: parsed, plan, existing: existing.length });
-      }
+      const plan = mergeIncoming(existing, parsed.dishes, history, parsed.history);
+      setPending({ file: parsed, plan, existing: existing.length, existingHistory: history.length });
     } catch (e) {
       onDone?.(e instanceof BackupError ? e.message : 'Не получилось загрузить файл.');
     }
@@ -78,7 +73,14 @@ export function ImportButton({
 
   const replace = async () => {
     if (!pending) return;
-    await replaceAll(pending.file.dishes, pending.file.history);
+    try {
+      if ((pending.existing || pending.existingHistory) && !await exportBackup()) return;
+      if (!confirm('Заменить коллекцию и журнал данными из файла?')) return;
+      await replaceAll(pending.file.dishes, pending.file.history);
+    } catch {
+      onDone?.('Не получилось сохранить копию или заменить коллекцию.');
+      return;
+    }
     setPending(null);
     onDone?.(`Загружено: ${fileSummary(pending.file)}`);
   };
@@ -86,7 +88,7 @@ export function ImportButton({
   const add = async () => {
     if (!pending) return;
     const { plan } = pending;
-    await applyMerge(plan);
+    try { await applyMerge(plan); } catch { onDone?.('Не получилось добавить данные'); return; }
     setPending(null);
     const parts = [];
     if (plan.fresh.length) parts.push(`добавлено: ${dishesWord(plan.fresh.length)}`);
@@ -117,13 +119,14 @@ export function ImportButton({
         <div className="sheet-backdrop" onClick={() => setPending(null)}>
           <div className="sheet" role="dialog" aria-modal="true" onClick={(e) => e.stopPropagation()}>
             <h2>В файле {fileSummary(pending.file)}</h2>
-            <p className="muted">Сейчас в приложении {dishesWord(pending.existing)}.</p>
+            <p className="muted">Сейчас в приложении {dishesWord(pending.existing)} и {entriesWord(pending.existingHistory)} журнала.</p>
+            <p>Пропущено записей: {pending.file.skipped}. Замена удалит текущие блюда и журнал.</p>
             <button type="button" className="btn-accent btn-block" onClick={() => void add()} disabled={!!nothingNew}>
               {nothingNew ? 'Нового в файле нет' : 'Добавить новое'}
             </button>
             {!nothingNew && <p className="sheet__hint">{addHint(pending.plan)}</p>}
             <button type="button" className="btn-secondary btn-block" onClick={() => void replace()}>
-              Заменить всё
+              Сохранить копию и заменить
             </button>
             <button type="button" className="btn-text" onClick={() => setPending(null)}>
               Отмена

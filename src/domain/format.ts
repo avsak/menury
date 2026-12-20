@@ -1,18 +1,9 @@
 import { daysBetween, toLocalDate } from './dates';
-import type { CookTime, Dish, IdeaTab, Meal, Section } from './types';
+import type { Category, CookTime, Dish } from './types';
 
-export const MEAL_LABEL: Record<Meal, string> = {
-  breakfast: 'Завтрак',
-  lunch: 'Обед',
-  dinner: 'Ужин',
-};
-export const MEAL_SHORT: Record<Meal, string> = { breakfast: 'З', lunch: 'О', dinner: 'У' };
-export const TAB_LABEL: Record<IdeaTab, string> = { ...MEAL_LABEL, treats: 'Гадости' };
-export const SECTION_LABEL: Record<Section, string> = {
-  often: 'Часто готовим',
-  snacks: 'Закуски',
-  treats: 'Гадости',
-  try: 'Попробовать',
+export const TAB_LABEL: Record<Category, string> = {
+  breakfast: 'Завтрак', main: 'Основное', salads: 'Салаты',
+  desserts: 'Десерты', snacks: 'Закуски', treats: 'Гадости',
 };
 export const COOK_TIME_LABEL: Record<CookTime, string> = {
   fast: 'до 20 мин',
@@ -51,18 +42,8 @@ function ago(days: number): string {
 }
 
 /** «не было 9 дней», «заказывали 3 недели назад», «делали месяц назад». */
-export function lastCookedLabel(dish: Pick<Dish, 'section' | 'lastCookedAt'>, today: string): string {
-  const days = dish.lastCookedAt ? daysBetween(dish.lastCookedAt, today) : null;
-  if (dish.section === 'treats') {
-    return days === null ? 'ещё не заказывали' : `заказывали ${ago(days)}`;
-  }
-  if (dish.section === 'snacks') {
-    return days === null ? 'ещё не делали' : `делали ${ago(days)}`;
-  }
-  if (days === null) return 'ещё не готовили';
-  if (days <= 0) return 'готовили сегодня';
-  if (days === 1) return 'готовили вчера';
-  return `не было ${period(days)}`;
+export function lastCookedLabel(dish: Pick<Dish, 'lastCookedAt'>, today: string): string {
+  return dish.lastCookedAt ? `выбирали ${ago(daysBetween(dish.lastCookedAt, today))}` : 'ещё не выбирали';
 }
 
 /** «добавлено 3 дня назад». */
@@ -70,14 +51,13 @@ export function addedLabel(createdAt: string, today: string): string {
   return `добавлено ${ago(daysBetween(toLocalDate(new Date(createdAt)), today))}`;
 }
 
-export function cookTimeLabel(dish: Pick<Dish, 'section' | 'cookTime'>): string | null {
-  if (dish.section === 'treats') return 'доставка';
+export function cookTimeLabel(dish: Pick<Dish, 'cookTime'>): string | null {
   return dish.cookTime ? COOK_TIME_LABEL[dish.cookTime] : null;
 }
 
 /** Row meta in «Мои блюда»: «до часа · не было 2 недели». */
 export function dishMeta(dish: Dish, today: string): string {
-  const parts = [dish.section === 'treats' ? null : cookTimeLabel(dish), lastCookedLabel(dish, today)];
+  const parts = [cookTimeLabel(dish), lastCookedLabel(dish, today)];
   return parts.filter(Boolean).join(' · ');
 }
 

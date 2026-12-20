@@ -10,16 +10,16 @@ describe('parseBackup', () => {
   it('round-trips an export', () => {
     const dishes: Dish[] = [
       {
-        id: 'a', name: 'Сырники', section: 'often', meals: ['breakfast'], cookTime: 'fast',
+        id: 'a', name: 'Сырники', categories: ['breakfast'], features: [], wantToTry: false, cookTime: 'fast',
         cover: { art: 1, color: 0 }, lastCookedAt: '2026-12-07', createdAt: '2026-01-01T10:00:00.000Z',
       },
       {
-        id: 'b', name: 'Пицца', section: 'treats', meals: [], cover: { art: null, color: 3 },
+        id: 'b', name: 'Пицца', categories: ['treats'], features: [], wantToTry: false, cover: { art: null, color: 3 },
         createdAt: '2026-01-01T10:00:00.000Z',
       },
     ];
     const text = JSON.stringify(makeBackup(dishes, [], new Date()));
-    expect(parseBackup(text, today, newId)).toEqual({ dishes, history: [] });
+    expect(parseBackup(text, today, newId)).toEqual({ dishes, history: [], skipped: 0 });
   });
 
   it('reads the hand-written format with daysSinceCooked', () => {
@@ -42,18 +42,18 @@ describe('parseBackup', () => {
   it('fills in defaults for a minimal list', () => {
     const [d] = parseBackup('[{"name": " Борщ "}]', today, newId).dishes;
     expect(d.name).toBe('Борщ');
-    expect(d.section).toBe('often');
-    expect(d.meals).toEqual([]);
+    expect(d.wantToTry).toBe(false);
+    expect(d.categories).toEqual([]);
     expect(d.cover).toEqual({ art: 14, color: 1 });
   });
 
   it('drops invalid values', () => {
     const [d] = parseBackup(
-      JSON.stringify([{ name: 'Салат', section: 'snacks', meals: ['lunch'], cookTime: 'forever', cover: { art: 99, color: -1 } }]),
+      JSON.stringify([{ name: 'Салат', section: 'snacks', meals: ['main'], cookTime: 'forever', cover: { art: 99, color: -1 } }]),
       today,
       newId,
     ).dishes;
-    expect(d.meals).toEqual([]);
+    expect(d.categories).toEqual(['snacks']);
     expect(d.cookTime).toBeUndefined();
     expect(d.cover).toEqual({ art: 14, color: 1 });
   });
@@ -67,7 +67,7 @@ describe('parseBackup', () => {
 
 describe('mergeIncoming', () => {
   const base = (id: string, name: string): Dish => ({
-    id, name, section: 'often', meals: [], cover: { art: 14, color: 1 }, createdAt: '2026-01-01T00:00:00Z',
+    id, name, categories: [], features: [], wantToTry: false, cover: { art: 14, color: 1 }, createdAt: '2026-01-01T00:00:00Z',
   });
 
   it('skips dishes that already exist by id or by name', () => {
@@ -102,49 +102,49 @@ describe('mergeIncoming', () => {
 
 describe('journal in the file', () => {
   const dish = (id: string, name: string, lastCookedAt?: string): Dish => ({
-    id, name, section: 'often', meals: ['dinner'], cover: { art: 2, color: 1 }, createdAt: '2026-01-01T00:00:00Z',
+    id, name, categories: ['main'], features: [], wantToTry: false, cover: { art: 2, color: 1 }, createdAt: '2026-01-01T00:00:00Z',
     ...(lastCookedAt ? { lastCookedAt } : {}),
   });
   const entry = (date: string, tab: HistoryEntry['tab'], dishId: string, dishName: string): HistoryEntry => ({
-    id: `${date}:${tab}`, date, tab, dishId, dishName,
+    id: `${date}:${tab}`, date, tab, dishId, dishName, order: 1,
   });
 
   it('round-trips the journal', () => {
     const dishes = [dish('a', 'Борщ')];
-    const history = [entry('2026-12-10', 'dinner', 'a', 'Борщ'), entry('2026-12-01', 'treats', 'gone', 'Шаурма')];
+    const history = [entry('2026-12-10', 'main', 'a', 'Борщ'), entry('2026-12-01', 'treats', 'gone', 'Шаурма')];
     const parsed = parseBackup(JSON.stringify(makeBackup(dishes, history, new Date())), today, newId);
     expect(parsed.history).toEqual([...history].reverse());
   });
 
-  it('skips broken entries and takes the current dish name', () => {
+  it('skips broken entries and keeps the saved dish name', () => {
     const text = JSON.stringify({
       dishes: [dish('a', 'Борщ')],
       history: [
-        { date: '2026-12-10', tab: 'dinner', dishId: 'a', dishName: 'старое имя' },
-        { date: '10.12.2026', tab: 'dinner', dishId: 'a' },
+        { date: '2026-12-10', tab: 'main', dishId: 'a', dishName: 'старое имя' },
+        { date: '10.12.2026', tab: 'main', dishId: 'a' },
         { date: '2026-12-11', tab: 'brunch', dishId: 'a' },
-        { date: '2026-12-12', tab: 'lunch', dishId: 'unknown' },
+        { date: '2026-12-12', tab: 'main', dishId: 'unknown' },
       ],
     });
-    expect(parseBackup(text, today, newId).history).toEqual([entry('2026-12-10', 'dinner', 'a', 'Борщ')]);
+    expect(parseBackup(text, today, newId).history).toEqual([entry('2026-12-10', 'main', 'a', 'старое имя')]);
   });
 
   it('adds missing entries, keeps the app ones and points them at the app dishes', () => {
     const existing = [dish('app-borsch', 'Борщ', '2026-12-05')];
-    const existingHistory = [entry('2026-12-05', 'dinner', 'app-borsch', 'Борщ')];
+    const existingHistory = [entry('2026-12-05', 'main', 'app-borsch', 'Борщ')];
     const incoming = [dish('file-borsch', 'Борщ'), dish('file-plov', 'Плов')];
     const incomingHistory = [
-      entry('2026-12-05', 'dinner', 'file-plov', 'Плов'),
-      entry('2026-12-09', 'lunch', 'file-borsch', 'Борщ'),
-      entry('2026-12-08', 'dinner', 'file-plov', 'Плов'),
+      entry('2026-12-05', 'main', 'file-plov', 'Плов'),
+      entry('2026-12-09', 'main', 'file-borsch', 'Борщ'),
+      entry('2026-12-08', 'main', 'file-plov', 'Плов'),
     ];
     const plan = mergeIncoming(existing, incoming, existingHistory, incomingHistory);
     expect(plan.fresh.map((d) => d.id)).toEqual(['file-plov']);
     expect(plan.history).toEqual([
-      entry('2026-12-09', 'lunch', 'app-borsch', 'Борщ'),
-      entry('2026-12-08', 'dinner', 'file-plov', 'Плов'),
+      entry('2026-12-09', 'main', 'app-borsch', 'Борщ'),
+      entry('2026-12-08', 'main', 'file-plov', 'Плов'),
     ]);
-    expect(plan.cookedUpdates).toEqual([{ id: 'app-borsch', lastCookedAt: '2026-12-09' }]);
+    expect(plan.cookedUpdates).toEqual([{ id: 'app-borsch', lastCookedAt: '2026-12-09' }, { id: 'file-plov', lastCookedAt: '2026-12-08' }]);
   });
 
   it('reads files without a journal', () => {
