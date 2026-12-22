@@ -101,10 +101,10 @@ export function Ideas() {
     finally { setBusy(false); }
   };
   const tiles = [
-    ['Что-то новое?', 'Попробовать', 'try=1'],
-    ['К чаю?', 'Десерты', 'category=desserts'],
-    ['Ждём гостей?', 'Закуски', 'category=snacks'],
-    ['Не хочется готовить?', 'Гадости', 'category=treats'],
+    ['Что-то новое?', 'Попробовать', '/try'],
+    ['К чаю?', 'Десерты', '/dishes?category=desserts'],
+    ['Ждём гостей?', 'Закуски', '/dishes?category=snacks'],
+    ['Не хочется готовить?', 'Гадости', '/dishes?category=treats'],
   ];
   return <div className="screen">
     <header className="screen-header screen-header--row"><h1>Идеи</h1>
@@ -159,8 +159,8 @@ export function Ideas() {
           {expanded ? 'Свернуть' : `Показать ещё ${alternatives.hidden} ${plural(alternatives.hidden, ['блюдо', 'блюда', 'блюд'])}`}
         </button>}
       </section>}
-      <div className="tiles">{tiles.map(([label, title, query], i) => <a key={query} className="tile" href={'#/dishes?' + query}
-        onClick={(event) => { event.preventDefault(); navigate('/dishes?' + query); }}>
+      <div className="tiles">{tiles.map(([label, title, path], i) => <a key={path} className="tile" href={'#' + path}
+        onClick={(event) => { event.preventDefault(); navigate(path); }}>
         <span className="tile__icon tile__icon--breakfast">{i === 0 ? <RecipeIcon size={18} /> : <SnackIcon size={18} />}</span>
         <span className="tile__text"><span className="tile__label">{label}</span><span className="tile__title">{title}</span></span>
       </a>)}</div>

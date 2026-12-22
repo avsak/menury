@@ -13,11 +13,13 @@ export function App() {
   if (path === '/stats') return <Stats />;
   if (path === '/settings') return <Settings theme={theme} setTheme={setTheme} />;
   if (path.startsWith('/dish/')) return <DishForm id={decodeURIComponent(path.slice('/dish/'.length))} params={params} />;
-  const collection = path === '/dishes' || path === '/try';
+  // Older links opened the wishlist as a filter on /dishes.
+  const current = path === '/try' || (path === '/dishes' && params.has('try'))
+    ? '/try' : path === '/dishes' ? '/dishes' : '/ideas';
   return (
     <>
-      {collection ? <Dishes params={params} /> : <Ideas />}
-      <BottomNav current={collection ? '/dishes' : '/ideas'} />
+      {current === '/ideas' ? <Ideas /> : <Dishes key={current} path={current} params={params} />}
+      <BottomNav current={current} />
     </>
   );
 }

@@ -26,6 +26,11 @@ export const IdeasIcon = (p: P) => (
     <path d="M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2V16h5v-.1c0-.8.4-1.5 1-2A6 6 0 0 0 12 3z" />
   </Icon>
 );
+export const StarIcon = (p: P) => (
+  <Icon {...p}>
+    <path d="m12 2 3.1 6.3 7 1-5.1 5 1.2 7-6.2-3.4-6.2 3.4 1.2-7-5.1-5 7-1Z" />
+  </Icon>
+);
 export const ListIcon = (p: P) => (
   <Icon {...p}>
     <path d="M4 6h16M4 12h16M4 18h10" />

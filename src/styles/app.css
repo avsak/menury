@@ -979,7 +979,7 @@ a {
   background: var(--surface);
   border-radius: 22px;
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr)) minmax(120px, 1fr);
   align-items: center;
   padding: 0 4px;
 }
@@ -994,7 +994,9 @@ a {
   font-size: 11px;
   font-weight: 500;
   color: var(--navInactive);
-  white-space: nowrap;
+  line-height: 1.1;
+  text-align: center;
+  text-wrap: balance;
 }
 .bottom-nav a[aria-current='page'] {
   background: var(--segmentActiveBg);
@@ -1390,9 +1392,6 @@ a {
   gap: 10px;
   padding: 16px var(--screen-gutter) 0;
 }
-.collection-controls > .pill {
-  align-self: flex-start;
-}
 .collection-row {
   display: flex;
   align-items: center;
@@ -1407,12 +1406,11 @@ a {
   min-width: 0;
   border-bottom: none;
 }
-.collection-row__try {
+.collection-row__move {
   flex: none;
-  width: 44px;
-  height: 44px;
-  padding: 0;
-  font-size: 20px;
+  min-height: 44px;
+  padding-inline: 10px;
+  font-size: 12px;
 }
 .ideas-filters {
   margin: 12px var(--screen-gutter) 0;

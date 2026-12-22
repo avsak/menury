@@ -193,3 +193,52 @@ test('Подача блюда и отмена выбора', async ({ page }) =>
   await expect(accept).toBeEnabled();
   await expect(page.locator('.decision-stamp')).toHaveCount(0);
 });
+
+test('Отдельный список «Хочу попробовать»', async ({ page }, testInfo) => {
+  await page.goto('./#/settings');
+  await page.locator('input[type=file]').first().setInputFiles({
+    name: 'wishlist.json',
+    mimeType: 'application/json',
+    buffer: Buffer.from(JSON.stringify(fixture)),
+  });
+  await page.getByRole('dialog').getByRole('button', { name: 'Добавить новое' }).click();
+  await expect(page.getByRole('dialog')).toBeHidden();
+  await page.goto('./#/ideas');
+  const nav = page.getByRole('navigation');
+  const wishlist = nav.getByRole('link', { name: 'Хочу попробовать' });
+  const mine = nav.getByRole('link', { name: 'Мои блюда' });
+  await expect(nav.getByRole('link')).toHaveCount(3);
+  await page.getByRole('link', { name: /Что-то новое/ }).click();
+  await expect(wishlist).toHaveAttribute('aria-current', 'page');
+  const rows = page.locator('.dish-row__name');
+  const soup = 'Тыквенный суп с имбирём';
+  await expect(rows).toHaveText([soup]);
+  const iconTops = await nav.locator('svg').evaluateAll((icons) => icons.map((icon) => icon.getBoundingClientRect().top));
+  expect(Math.max(...iconTops) - Math.min(...iconTops)).toBeLessThan(1);
+  await capture(page, testInfo, '13-wishlist');
+  await mine.click();
+  await expect(rows.filter({ hasText: 'Сырники' })).toBeVisible();
+  await expect(rows.filter({ hasText: soup })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Хочу попробовать' })).toHaveCount(0);
+  await wishlist.click();
+  await page.getByRole('searchbox').fill('тыкв');
+  await expect(page).toHaveURL(/#\/try\?q=/);
+  await expect(rows).toHaveText([soup]);
+  await page.getByRole('searchbox').clear();
+  await page.getByRole('button', { name: 'В мои блюда: ' + soup }).click();
+  await expect(page.getByText(/Здесь пока пусто/)).toBeVisible();
+  await mine.click();
+  await expect(rows.filter({ hasText: soup })).toBeVisible();
+  await page.getByText('Отменить последнее изменение').click();
+  await expect(rows.filter({ hasText: soup })).toHaveCount(0);
+  await page.goto('./#/dishes?try=1');
+  await expect(rows).toHaveText([soup]);
+  await page.getByRole('button', { name: 'Десерты' }).click();
+  await expect(page).toHaveURL(/#\/try\?category=desserts$/);
+  await page.getByRole('button', { name: 'Добавить блюдо' }).click();
+  await expect(page.getByRole('button', { name: 'Хочу попробовать' })).toHaveAttribute('aria-pressed', 'true');
+  await page.getByLabel('Название').fill('Манговый мусс');
+  await page.getByRole('button', { name: 'Сохранить' }).click();
+  await expect(rows).toHaveText(['Манговый мусс']);
+  await expect(wishlist).toHaveAttribute('aria-current', 'page');
+});

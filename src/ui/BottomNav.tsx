@@ -1,9 +1,10 @@
 import { canGoBack, goBack, navigate } from '../router';
-import { IdeasIcon, ListIcon } from './icons';
+import { IdeasIcon, ListIcon, StarIcon } from './icons';
 
 const ITEMS = [
   { path: '/ideas', label: 'Идеи', Icon: IdeasIcon },
   { path: '/dishes', label: 'Мои блюда', Icon: ListIcon },
+  { path: '/try', label: 'Хочу попробовать', Icon: StarIcon },
 ];
 
 export function BottomNav({ current }: { current: string }) {
@@ -17,12 +18,12 @@ export function BottomNav({ current }: { current: string }) {
           onClick={(e) => {
             e.preventDefault();
             if (current === path) return;
-            if (current === '/dishes' && canGoBack()) goBack(path);
+            if (path === '/ideas' && canGoBack()) goBack(path);
             else navigate(path, { replace: true });
           }}
         >
           <Icon />
-          {label}
+          <span>{label}</span>
         </a>
       ))}
     </nav>

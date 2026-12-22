@@ -2,18 +2,17 @@ import { useState } from 'react';
 import { hasCollectionUndo, setWantToTry, undoCollectionChange } from '../db';
 import { dishMeta } from '../domain/format';
 import { CATEGORIES } from '../domain/types';
-import type { Category, Dish } from '../domain/types';
 import { useDishes, useToday } from '../hooks';
 import { canGoBack, goBack, navigate, useBackSwipe } from '../router';
 import { CoverThumb } from '../ui/Cover';
 import { CategoryPicker } from '../ui/CategoryPicker';
 import { BackIcon, PlusIcon, SearchIcon, SettingsIcon } from '../ui/icons';
 
-export function Dishes({ params }: { params: URLSearchParams }) {
+export function Dishes({ path, params }: { path: '/dishes' | '/try'; params: URLSearchParams }) {
   const back = canGoBack() ? () => goBack('/ideas') : undefined;
   useBackSwipe(back);
   const category = CATEGORIES.find((c) => c === params.get('category'));
-  const tryOnly = params.has('try');
+  const tryOnly = path === '/try';
   const search = params.get('q') ?? '';
   const [message, setMessage] = useState('');
   const [, refresh] = useState(0);
@@ -21,38 +20,38 @@ export function Dishes({ params }: { params: URLSearchParams }) {
   const today = useToday();
   const norm = (value: string) => value.toLowerCase().replaceAll('ё', 'е');
   const rows = (dishes ?? []).filter((d) => (!category || d.categories.includes(category))
-    && (!tryOnly || d.wantToTry) && norm(d.name).includes(norm(search.trim())))
+    && d.wantToTry === tryOnly && norm(d.name).includes(norm(search.trim())))
     .sort((a, b) => a.name.localeCompare(b.name, 'ru'));
-  const filters = (next?: Category, wanted = tryOnly) => {
-    const nextParams = new URLSearchParams();
-    if (next) nextParams.set('category', next);
-    if (wanted) nextParams.set('try', '1');
-    if (search) nextParams.set('q', search);
-    navigate('/dishes?' + nextParams, { replace: true });
+  const updateFilter = (key: 'category' | 'q', value?: string) => {
+    const next = new URLSearchParams(params);
+    next.delete('try');
+    if (value) next.set(key, value); else next.delete(key);
+    navigate(next.size ? path + '?' + next : path, { replace: true, scroll: key !== 'q' });
   };
-  const toggleTry = async (dish: Dish) => {
+  const addDish = () => {
+    const next = new URLSearchParams();
+    if (category) next.set('category', category);
+    if (tryOnly) next.set('try', '1');
+    navigate(next.size ? '/dish/new?' + next : '/dish/new');
+  };
+  const moveToDishes = async (id: string) => {
     try {
-      await setWantToTry(dish.id, !dish.wantToTry);
+      await setWantToTry(id, false);
       refresh((n) => n + 1);
-    } catch { setMessage('Не получилось изменить отметку'); }
+    } catch { setMessage('Не получилось перенести блюдо'); }
   };
   return <div className="screen screen--collection">
     <header className="screen-header screen-header--row">
       <div className="screen-header__title">
         {back && <button className="icon-btn" aria-label="Назад" onClick={back}><BackIcon /></button>}
-        <h1>Мои блюда</h1>
+        <h1>{tryOnly ? 'Хочу попробовать' : 'Мои блюда'}</h1>
       </div>
       <button className="icon-btn" aria-label="Настройки" onClick={() => navigate('/settings')}><SettingsIcon /></button>
     </header>
     <div className="collection-controls">
-      <CategoryPicker selected={category ? [category] : []} onToggle={(c) => filters(c === category ? undefined : c)} />
-      <button className="pill" aria-pressed={tryOnly} onClick={() => filters(category, !tryOnly)}>Хочу попробовать</button>
+      <CategoryPicker selected={category ? [category] : []} onToggle={(c) => updateFilter('category', c === category ? undefined : c)} />
       <label className="search"><SearchIcon /><input type="search" aria-label="Найти блюдо" placeholder="Найти" value={search}
-        onChange={(e) => {
-          const next = new URLSearchParams(params);
-          if (e.target.value) next.set('q', e.target.value); else next.delete('q');
-          navigate('/dishes?' + next, { replace: true, scroll: false });
-        }} /></label>
+        onChange={(e) => updateFilter('q', e.target.value)} /></label>
       {hasCollectionUndo() && <button className="btn-secondary" onClick={async () => {
         try { await undoCollectionChange(); refresh((n) => n + 1); }
         catch { setMessage('Не получилось отменить'); }
@@ -67,12 +66,14 @@ export function Dishes({ params }: { params: URLSearchParams }) {
             <span className="dish-row__meta">{dishMeta(dish, today)}</span>
           </span>
         </button>
-        <button className="pill collection-row__try" aria-label={'Хочу попробовать: ' + dish.name} aria-pressed={dish.wantToTry}
-          onClick={() => void toggleTry(dish)}>{dish.wantToTry ? '★' : '☆'}</button>
+        {tryOnly && <button className="pill collection-row__move" aria-label={'В мои блюда: ' + dish.name}
+          onClick={() => void moveToDishes(dish.id)}>В мои блюда</button>}
       </div>)}
-      {dishes && !rows.length && <p className="list-empty">Ничего не нашлось</p>}
+      {dishes && !rows.length && <p className="list-empty">
+        {tryOnly && !category && !search ? 'Здесь пока пусто. Нажми «+», чтобы добавить блюдо, которое хочется попробовать.' : 'Ничего не нашлось'}
+      </p>}
     </div>
     <button type="button" className="collection-add" aria-label="Добавить блюдо"
-      onClick={() => navigate('/dish/new?' + params)}><PlusIcon size={28} /></button>
+      onClick={addDish}><PlusIcon size={28} /></button>
   </div>;
 }
