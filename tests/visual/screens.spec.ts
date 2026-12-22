@@ -1,0 +1,102 @@
+import { expect, test } from '@playwright/test';
+import type { Locator, Page, TestInfo } from '@playwright/test';
+import { fixture } from './fixture';
+
+async function capture(page: Page, testInfo: TestInfo, name: string, fullPage = false) {
+  await page.evaluate(() => document.fonts.ready);
+  const path = testInfo.outputPath(`${name}.png`);
+  await page.screenshot({ path, fullPage, animations: 'disabled', caret: 'hide', scale: 'css' });
+  await testInfo.attach(name, { path, contentType: 'image/png' });
+  const dimensions = await page.evaluate(() => ({
+    width: document.documentElement.clientWidth,
+    contentWidth: document.documentElement.scrollWidth,
+  }));
+  expect.soft(dimensions.contentWidth, `${name}: horizontal overflow`).toBeLessThanOrEqual(dimensions.width + 1);
+}
+
+async function expectScreenGutter(locator: Locator) {
+  const edges = await locator.evaluate((element) => {
+    const screen = element.closest('.screen')!.getBoundingClientRect();
+    const bounds = element.getBoundingClientRect();
+    return { left: bounds.left - screen.left, right: screen.right - bounds.right };
+  });
+  expect(edges.left).toBeGreaterThanOrEqual(15);
+  expect(edges.right).toBeGreaterThanOrEqual(15);
+}
+
+for (const theme of ['light', 'dark'] as const) {
+  test(`screens · ${theme}`, async ({ page }, testInfo) => {
+    await page.addInitScript(() => { Math.random = () => 0.3; });
+    await page.clock.setFixedTime(new Date('2026-12-22T12:00:00+03:00'));
+    await page.goto('./#/settings');
+    await page.getByRole('tab', { name: theme === 'light' ? 'Светлая' : 'Тёмная' }).click();
+    await page.locator('input[type=file]').first().setInputFiles({
+      name: 'visual-test.json',
+      mimeType: 'application/json',
+      buffer: Buffer.from(JSON.stringify(fixture)),
+    });
+    const dialog = page.getByRole('dialog');
+    await expect(dialog).toBeVisible();
+    await capture(page, testInfo, '01-import');
+    await dialog.getByRole('button', { name: 'Добавить новое' }).click();
+    await expect(dialog).toBeHidden();
+    await capture(page, testInfo, '02-settings');
+
+    await page.getByRole('button', { name: /Статистика/ }).click();
+    await expect(page.getByText('Борщ', { exact: true }).first()).toBeVisible();
+    await capture(page, testInfo, '03-statistics', true);
+    for (const date of await page.locator('.top-row__date').all()) {
+      expect((await date.boundingBox())!.width).toBeGreaterThan(100);
+    }
+    expect(await page.locator('.bar-row .bar__fill').first().evaluate((bar) => bar.getBoundingClientRect().width)).toBe(0);
+
+    await page.goto('./#/ideas');
+    await page.getByRole('tab', { name: 'Основное' }).click();
+    await expect(page.getByRole('button', { name: 'Принято!' })).toBeVisible();
+    await expectScreenGutter(page.getByRole('button', { name: /Быстро/ }));
+    await expectScreenGutter(page.getByRole('button', { name: /Новенькое/ }));
+    await capture(page, testInfo, '04-ideas');
+    const acceptButton = await page.getByRole('button', { name: 'Принято!' }).boundingBox();
+    const nav = await page.locator('.bottom-nav').boundingBox();
+    expect(acceptButton!.y + acceptButton!.height).toBeLessThanOrEqual(nav!.y);
+    await page.getByRole('button', { name: /Показать ещё/ }).click();
+    await capture(page, testInfo, '05-expanded-ideas', true);
+    await page.getByRole('button', { name: 'Запечённая рыба с овощами и картофелем', exact: true }).click();
+    await expect(page.getByRole('heading', { name: 'Запечённая рыба с овощами и картофелем' })).toBeVisible();
+    await capture(page, testInfo, '05b-long-name');
+    await page.getByRole('button', { name: 'Принято!' }).click();
+    const decided = page.getByRole('button', { name: 'Решено ✓' });
+    await expect(decided).toBeVisible();
+    await expect(decided).toBeInViewport();
+    await capture(page, testInfo, '06-decision');
+    await page.getByRole('tab', { name: 'Салаты' }).click();
+    await expect(page.getByRole('heading', { name: 'Овощной салат' })).toBeVisible();
+    await capture(page, testInfo, '07-salads');
+    await page.getByRole('button', { name: /Новенькое/ }).click();
+    await expect(page.getByText('Нет подходящих блюд')).toBeVisible();
+    await capture(page, testInfo, '08-empty-filter');
+
+    await page.getByRole('link', { name: /К чаю/ }).click();
+    await expect(page.getByRole('button', { name: /Сырники/ }).first()).toBeVisible();
+    const search = page.getByRole('searchbox', { name: 'Найти блюдо' });
+    await expectScreenGutter(search);
+    await expectScreenGutter(page.getByRole('button', { name: 'Десерты' }));
+    expect((await page.locator('.search').boundingBox())!.height).toBeLessThanOrEqual(48);
+    await capture(page, testInfo, '09-collection');
+    await page.getByRole('button', { name: /Сырники/ }).first().click();
+    await expect(page.getByLabel('Название')).toHaveValue('Сырники');
+    await capture(page, testInfo, '10-dish-form', true);
+    await page.getByLabel('Заметка').scrollIntoViewIfNeeded();
+    await capture(page, testInfo, '10b-dish-form-end');
+    await page.getByRole('button', { name: 'Изменить обложку' }).click();
+    await expect(page.getByText('Обложка блюда')).toBeVisible();
+    await capture(page, testInfo, '11-cover-picker', true);
+    await page.getByRole('button', { name: 'Мороженое' }).scrollIntoViewIfNeeded();
+    await capture(page, testInfo, '11b-cover-picker-end');
+    await page.getByRole('button', { name: 'Готово' }).click();
+    await page.getByRole('button', { name: 'Назад' }).click();
+    await page.getByRole('button', { name: 'Добавить блюдо' }).click();
+    await expect(page.getByLabel('Название')).toBeVisible();
+    await capture(page, testInfo, '12-new-dish', true);
+  });
+}

@@ -6,3 +6,8 @@ dev-dist
 .claude
 # design handoff: kept locally, not published
 handoff/
+menury-dishes.json
+
+# Playwright screenshot and trace artifacts
+test-results/
+playwright-report/

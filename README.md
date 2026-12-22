@@ -17,6 +17,16 @@ npm test
 npm run build
 ```
 
+## Визуальная проверка
+
+```sh
+npx playwright install chromium webkit
+npm run test:visual
+npm run test:visual:report
+```
+
+Playwright запускает локальный Menury и проверяет четыре профиля экранов (iPhone SE, iPhone 15 и iPad на WebKit, iPhone 15 на Chromium) в двух темах. Используется вымышленная коллекция. Скриншоты находятся в `test-results/visual/`, HTML-отчёт — в `playwright-report/`. На реальных устройствах отдельно проверяются системное меню сохранения, безопасные области и установленный PWA.
+
 ## Формат резервной копии
 
 Версия 3 содержит `app: "menury"`, `version: 3`, ISO-дату `exportedAt` и массивы `dishes` и `history`.

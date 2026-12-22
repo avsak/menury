@@ -14,6 +14,7 @@ import { Segmented } from '../ui/Segmented';
 
 let sessionTab = tabForTime(new Date());
 let sessionFilters: IdeaFilter[] = [];
+const FILTER_ORDER: IdeaFilter[] = ['fast', 'light', 'new', 'easy', 'batch', 'noCook', 'forgotten'];
 
 export function Ideas() {
   const today = useToday();
@@ -27,6 +28,7 @@ export function Ideas() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const card = useRef<HTMLElement>(null);
+  const revealCard = useRef(false);
   const roulette = useRoulette();
   const order = useMemo(() => ideaOrder(candidatesFor(dishes ?? [], tab, filters, today), today),
     [dishes, tab, filters, today]);
@@ -36,6 +38,14 @@ export function Ideas() {
   const shown = order.find((dish) => dish.id === roulette.flashId) ?? current;
   const decided = !!decision && decision.id === acceptedId && current?.id === decision.dishId;
   const alternatives = alternativeIdeas(order, current?.id, expanded);
+  useEffect(() => {
+    if (!revealCard.current && !decided) return;
+    revealCard.current = false;
+    card.current?.scrollIntoView({
+      behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth',
+      block: 'center',
+    });
+  }, [currentId, decided]);
   const reset = () => { roulette.stop(); setCurrentId(undefined); setAcceptedId(undefined); setExpanded(false); };
   const changeFilters = (next: IdeaFilter[]) => { if (busy) return; reset(); sessionFilters = next; setFilters(next); };
   const next = () => {
@@ -73,14 +83,12 @@ export function Ideas() {
     </header>
     <Segmented label="Категория" options={IDEA_TABS.map((t) => ({ value: t, label: TAB_LABEL[t], tone: t === 'main' ? 'lunch' : t === 'salads' ? 'dinner' : t }))}
       value={tab} onChange={(t) => { if (busy) return; reset(); sessionTab = t; setTab(t); }} />
-    <div className="chip-wrap">
-      {(Object.keys(FILTER_LABELS) as IdeaFilter[]).map((filter) => <button key={filter} className="pill"
+    <div className="chip-wrap ideas-filters" aria-label="Фильтры">
+      {FILTER_ORDER.map((filter) => <button key={filter} className="pill"
         disabled={busy} aria-pressed={filters.includes(filter)} onClick={() => changeFilters(filters.includes(filter)
           ? filters.filter((f) => f !== filter) : [...filters, filter])}>{FILTER_LABELS[filter]}</button>)}
     </div>
     <div className="stack">
-      {decision && !decided && <div className="panel"><span>Последний выбор · {decision.dishName}</span>
-        <button className="btn-text" disabled={busy} onClick={() => void cancel()}>Отменить выбор</button></div>}
       {shown && current ? <article ref={card} className={`idea-card${roulette.spinning ? ' is-spinning' : ''}${roulette.landed ? ' is-landed' : ''}`} style={{ background: coverColor(shown.cover) }}>
         <div className="idea-card__top"><div className="idea-card__text">
           <div className="kicker">{TAB_LABEL[tab]}</div><h2 className="idea-card__title" key={roulette.tick}>{shown.name}</h2>
@@ -90,18 +98,21 @@ export function Ideas() {
         </div><div className="idea-card__actions">
           <button className="btn-on-cover btn-roulette" disabled={(decided ? alternatives.total === 0 && order.length > 0 : order.length < 2) || roulette.spinning || busy} onClick={next}>
             <ShuffleIcon size={18} />{decided ? 'Ещё идеи' : 'Другая идея'}</button>
-          <button className="btn-accent" disabled={decided || busy || roulette.spinning} onClick={() => void take()}>
+          <button className={decided ? 'btn-accent is-decided' : 'btn-accent'} disabled={decided || busy || roulette.spinning} onClick={() => void take()}>
             {decided ? 'Решено ✓' : 'Принято!'}</button>
         </div>{decided && <button className="btn-on-cover" onClick={() => void cancel()} disabled={busy}>Отменить выбор</button>}
       </article> : dishes && <article className="empty-card"><h2>Нет подходящих блюд</h2>
         {filters.length ? <button className="btn-accent" onClick={() => changeFilters([])}>Сбросить фильтры</button>
           : <button className="btn-accent" onClick={() => navigate('/dish/new?category=' + tab)}>Добавить блюдо</button>}
       </article>}
+      {decision && !decided && <div className="decision-banner">
+        <div className="decision-banner__text"><span className="caption">Последний выбор</span><strong>{decision.dishName}</strong></div>
+        <button className="btn-text" disabled={busy} onClick={() => void cancel()}>Отменить выбор</button>
+      </div>}
       {error && <p role="alert">{error}</p>}
       {alternatives.total > 0 && <section className="more"><h3 className="caption">Другие варианты</h3>
         <div className="chip-wrap">{alternatives.visible.map((dish) => <button key={dish.id} className="chip"
-          disabled={busy} onClick={() => { roulette.stop(); setAcceptedId(undefined); setCurrentId(dish.id);
-            card.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); }}>{dish.name}</button>)}</div>
+          disabled={busy} onClick={() => { roulette.stop(); revealCard.current = true; setAcceptedId(undefined); setCurrentId(dish.id); }}>{dish.name}</button>)}</div>
         {alternatives.hidden > 0 && <button className="btn-text" onClick={() => setExpanded(!expanded)}>
           {expanded ? 'Свернуть' : `Показать ещё ${alternatives.hidden} ${plural(alternatives.hidden, ['блюдо', 'блюда', 'блюд'])}`}
         </button>}

@@ -37,23 +37,27 @@ export function Dishes({ params }: { params: URLSearchParams }) {
   return <div className="screen">
     <header className="screen-header screen-header--row">
       <h1>Мои блюда</h1>
-      <button className="icon-btn" aria-label="Настройки" onClick={() => navigate('/settings')}><SettingsIcon /></button>
-      <button className="icon-btn icon-btn--accent" aria-label="Добавить блюдо"
-        onClick={() => navigate('/dish/new?' + params)}><PlusIcon /></button>
+      <div className="screen-header__actions">
+        <button className="icon-btn" aria-label="Настройки" onClick={() => navigate('/settings')}><SettingsIcon /></button>
+        <button className="icon-btn icon-btn--accent" aria-label="Добавить блюдо"
+          onClick={() => navigate('/dish/new?' + params)}><PlusIcon /></button>
+      </div>
     </header>
-    <CategoryPicker selected={category ? [category] : []} onToggle={(c) => filters(c === category ? undefined : c)} />
-    <button className="pill" aria-pressed={tryOnly} onClick={() => filters(category, !tryOnly)}>Хочу попробовать</button>
-    <label className="search"><SearchIcon /><input type="search" placeholder="Найти" value={search}
-      onChange={(e) => {
-        const next = new URLSearchParams(params);
-        if (e.target.value) next.set('q', e.target.value); else next.delete('q');
-        navigate('/dishes?' + next, { replace: true, scroll: false });
-      }} /></label>
-    {hasCollectionUndo() && <button className="btn-secondary" onClick={async () => {
-      try { await undoCollectionChange(); refresh((n) => n + 1); }
-      catch { setMessage('Не получилось отменить'); }
-    }}>Отменить последнее изменение</button>}
-    {message && <p role="alert">{message}</p>}
+    <div className="collection-controls">
+      <CategoryPicker selected={category ? [category] : []} onToggle={(c) => filters(c === category ? undefined : c)} />
+      <button className="pill" aria-pressed={tryOnly} onClick={() => filters(category, !tryOnly)}>Хочу попробовать</button>
+      <label className="search"><SearchIcon /><input type="search" aria-label="Найти блюдо" placeholder="Найти" value={search}
+        onChange={(e) => {
+          const next = new URLSearchParams(params);
+          if (e.target.value) next.set('q', e.target.value); else next.delete('q');
+          navigate('/dishes?' + next, { replace: true, scroll: false });
+        }} /></label>
+      {hasCollectionUndo() && <button className="btn-secondary" onClick={async () => {
+        try { await undoCollectionChange(); refresh((n) => n + 1); }
+        catch { setMessage('Не получилось отменить'); }
+      }}>Отменить последнее изменение</button>}
+      {message && <p role="alert" className="notice">{message}</p>}
+    </div>
     <div className="list-panel">
       {rows.map((dish) => <div key={dish.id} className="collection-row">
         <button className="dish-row" onClick={() => navigate('/dish/' + dish.id)}>
@@ -62,8 +66,8 @@ export function Dishes({ params }: { params: URLSearchParams }) {
             <span className="dish-row__meta">{dishMeta(dish, today)}</span>
           </span>
         </button>
-        <button className="pill" aria-label={'Хочу попробовать: ' + dish.name} aria-pressed={dish.wantToTry}
-          onClick={() => void toggleTry(dish)}>☆</button>
+        <button className="pill collection-row__try" aria-label={'Хочу попробовать: ' + dish.name} aria-pressed={dish.wantToTry}
+          onClick={() => void toggleTry(dish)}>{dish.wantToTry ? '★' : '☆'}</button>
       </div>)}
       {dishes && !rows.length && <p className="list-empty">Ничего не нашлось</p>}
     </div>

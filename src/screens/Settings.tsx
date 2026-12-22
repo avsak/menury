@@ -36,7 +36,7 @@ export function Settings({ theme, setTheme }: { theme: ThemePref; setTheme: (t: 
   };
 
   return (
-    <div className="screen">
+    <div className="screen screen--form settings">
       <TopBar title="Настройки" onBack={() => goBack('/ideas')} />
 
       <div className="stack">

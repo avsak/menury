@@ -18,6 +18,7 @@ Use Node.js 22 to match GitHub Actions. Run commands from the repository root.
 | `npm run dev` | Start Vite at `http://localhost:5173/menury/` by default. |
 | `npm run typecheck` | Check strict TypeScript without emitting files. |
 | `npm test` | Run Vitest once. |
+| `npm run test:visual` | Check mobile layouts and capture screenshots with Playwright. |
 | `npm run build` | Type-check and build the PWA into `dist/`. |
 | `npm run preview` | Serve the production build locally. |
 
@@ -27,7 +28,7 @@ Use two-space indentation, single quotes, semicolons, and `import type` for type
 
 ## Testing
 
-Place `*.test.ts` beside the module under test. Run a focused suite with `npm test -- src/domain/backup.test.ts`. Use `fake-indexeddb` for database tests. No coverage threshold is configured. For changes to history imports, test both merge and replacement behavior for entries sharing a date and category but having distinct stable identifiers.
+Place `*.test.ts` beside the module under test. Run a focused suite with `npm test -- src/domain/backup.test.ts`. Use `fake-indexeddb` for database tests. No coverage threshold is configured. Playwright visual checks use fictional data in isolated browser contexts. Install engines with `npx playwright install chromium webkit` and open the HTML report with `npm run test:visual:report`. For changes to history imports, test both merge and replacement behavior for entries sharing a date and category but having distinct stable identifiers.
 
 ## Commits and Pull Requests
 

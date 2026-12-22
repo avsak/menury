@@ -115,8 +115,8 @@ export function Stats() {
                       <CoverThumb cover={d.cover} size={36} radius={11} />
                       <span className="top-row__main">
                         <span className="top-row__name">{d.name}</span>
+                        <span className="top-row__date">{lastCookedLabel(d, today)}</span>
                       </span>
-                      <span className="top-row__count">{lastCookedLabel(d, today)}</span>
                     </button>
                   </li>
                 ))}
@@ -163,7 +163,7 @@ function Tile({ value, label }: { value: number; label: string }) {
 function Bar({ value, max, tone }: { value: number; max: number; tone?: string }) {
   return (
     <span className="bar" aria-hidden="true">
-      <span className={`bar__fill${tone ? ` bar__fill--${tone}` : ''}`} style={{ width: `${(value / max) * 100}%` }} />
+      <span className={`bar__fill${tone ? ` bar__fill--${tone}` : ''}`} style={{ width: value ? `max(4px, ${(value / max) * 100}%)` : 0 }} />
     </span>
   );
 }
