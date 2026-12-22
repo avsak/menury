@@ -1,30 +1,5 @@
-/* «Зефир»: soft pastel look. Light theme is the default; dark keeps the same pastel covers. */
-:root, [data-theme="light"] {
-  --bg: #FFF7F4;
-  --surface: #FFFFFF;
-  --surface2: #F7EDE8;
-  --line: #F1E6E0;
-  --divider: #F5ECE7;
-  --text: #3A3340;
-  --muted: #857B8A;
-  --navInactive: #A79DAB;
-  --accent: #F4A99A;
-  --onAccent: #3A2420;
-  --link: #C2573E;
-  --segmentActiveBg: #FBCDBA;
-  --segmentActiveText: #3A3340;
-  --badgeOffBg: #F7EDE8;
-  --badgeOffText: #C9BFC4;
-  --meal-breakfast-fg: #8A6512;
-  --meal-breakfast-bg: #F9E7B0;
-  --meal-lunch-fg: #B4502F;
-  --meal-lunch-bg: #FBCDBA;
-  --meal-dinner-fg: #46723A;
-  --meal-dinner-bg: #D8EDC6;
-  --meal-treat-fg: #6B4FC4;
-  --meal-treat-bg: #DED0F7;
-}
-[data-theme="dark"] {
+/* «Зефир»: soft pastel look. Dark theme is the default; dark keeps the same pastel covers. */
+:root, [data-theme="dark"] {
   --bg: #211E26;
   --surface: #2D2933;
   --surface2: #38333F;
@@ -48,6 +23,31 @@
   --meal-dinner-bg: #33432F;
   --meal-treat-fg: #CDBDF5;
   --meal-treat-bg: #3B3352;
+}
+[data-theme="light"] {
+  --bg: #FFF7F4;
+  --surface: #FFFFFF;
+  --surface2: #F7EDE8;
+  --line: #F1E6E0;
+  --divider: #F5ECE7;
+  --text: #3A3340;
+  --muted: #857B8A;
+  --navInactive: #A79DAB;
+  --accent: #F4A99A;
+  --onAccent: #3A2420;
+  --link: #C2573E;
+  --segmentActiveBg: #FBCDBA;
+  --segmentActiveText: #3A3340;
+  --badgeOffBg: #F7EDE8;
+  --badgeOffText: #C9BFC4;
+  --meal-breakfast-fg: #8A6512;
+  --meal-breakfast-bg: #F9E7B0;
+  --meal-lunch-fg: #B4502F;
+  --meal-lunch-bg: #FBCDBA;
+  --meal-dinner-fg: #46723A;
+  --meal-dinner-bg: #D8EDC6;
+  --meal-treat-fg: #6B4FC4;
+  --meal-treat-bg: #DED0F7;
 }
 :root {
   --cover-0: #F9E7B0;

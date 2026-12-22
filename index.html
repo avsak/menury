@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <title>Menury</title>
     <meta name="description" content="Что готовим? Подсказывает из того, что вы обычно готовите." />
-    <meta name="theme-color" content="#FFF7F4" />
+    <meta name="theme-color" content="#211E26" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-title" content="Menury" />
@@ -15,12 +15,16 @@
     <script>
       // Apply the saved theme before first paint to avoid a flash.
       (function () {
-        var pref = 'light';
-        try { pref = localStorage.getItem('menury-theme') || 'light'; } catch (e) {}
+        var pref = 'dark';
+        try {
+          var saved = localStorage.getItem('menury-theme');
+          if (saved === 'light' || saved === 'dark' || saved === 'system') pref = saved;
+        } catch (e) {}
         var theme = pref === 'system'
           ? (matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark')
           : pref;
         document.documentElement.dataset.theme = theme;
+        document.querySelector('meta[name=theme-color]').setAttribute('content', theme === 'dark' ? '#211E26' : '#FFF7F4');
       })();
     </script>
   </head>

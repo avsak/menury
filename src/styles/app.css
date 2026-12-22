@@ -7,14 +7,18 @@
 }
 
 :root {
-  color-scheme: light;
+  color-scheme: dark;
   --safe-top: env(safe-area-inset-top, 0px);
   --safe-bottom: env(safe-area-inset-bottom, 0px);
   --screen-gutter: 16px;
-  --nav-space: calc(64px + 12px + max(16px, var(--safe-bottom)) + 16px);
+  --screen-max: 520px;
+  --nav-height: 64px;
+  --nav-bottom: max(16px, var(--safe-bottom));
+  --nav-space: calc(var(--nav-height) + 12px + var(--nav-bottom) + 16px);
+  --collection-add-size: 56px;
 }
-[data-theme='dark'] {
-  color-scheme: dark;
+[data-theme='light'] {
+  color-scheme: light;
 }
 
 html,
@@ -73,7 +77,7 @@ a {
 
 .screen {
   min-height: 100dvh;
-  max-width: 520px;
+  max-width: var(--screen-max);
   margin: 0 auto;
   display: flex;
   flex-direction: column;
@@ -95,12 +99,6 @@ a {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-}
-.screen-header__actions {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  flex: none;
 }
 .screen-header h1 {
   margin: 0;
@@ -929,10 +927,10 @@ a {
   z-index: 10;
   left: 16px;
   right: 16px;
-  bottom: max(16px, var(--safe-bottom));
-  max-width: 488px;
+  bottom: var(--nav-bottom);
+  max-width: calc(var(--screen-max) - var(--screen-gutter) - var(--screen-gutter));
   margin: 0 auto;
-  height: 64px;
+  height: var(--nav-height);
   background: var(--surface);
   border-radius: 22px;
   display: grid;
@@ -1236,6 +1234,23 @@ a {
   gap: 6px;
 }
 .category-grid .pill { padding-inline: 5px; }
+.screen--collection {
+  padding-bottom: calc(var(--nav-space) + var(--collection-add-size) + 12px);
+}
+.collection-add {
+  position: fixed;
+  z-index: 11;
+  right: max(var(--screen-gutter), calc((100% - var(--screen-max)) / 2 + var(--screen-gutter)));
+  bottom: calc(var(--nav-bottom) + var(--nav-height) + 12px);
+  width: var(--collection-add-size);
+  height: var(--collection-add-size);
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: var(--accent);
+  color: var(--onAccent);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.18);
+}
 .collection-controls {
   display: flex;
   flex-direction: column;

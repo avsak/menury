@@ -34,14 +34,10 @@ export function Dishes({ params }: { params: URLSearchParams }) {
       refresh((n) => n + 1);
     } catch { setMessage('Не получилось изменить отметку'); }
   };
-  return <div className="screen">
+  return <div className="screen screen--collection">
     <header className="screen-header screen-header--row">
       <h1>Мои блюда</h1>
-      <div className="screen-header__actions">
-        <button className="icon-btn" aria-label="Настройки" onClick={() => navigate('/settings')}><SettingsIcon /></button>
-        <button className="icon-btn icon-btn--accent" aria-label="Добавить блюдо"
-          onClick={() => navigate('/dish/new?' + params)}><PlusIcon /></button>
-      </div>
+      <button className="icon-btn" aria-label="Настройки" onClick={() => navigate('/settings')}><SettingsIcon /></button>
     </header>
     <div className="collection-controls">
       <CategoryPicker selected={category ? [category] : []} onToggle={(c) => filters(c === category ? undefined : c)} />
@@ -71,5 +67,7 @@ export function Dishes({ params }: { params: URLSearchParams }) {
       </div>)}
       {dishes && !rows.length && <p className="list-empty">Ничего не нашлось</p>}
     </div>
+    <button type="button" className="collection-add" aria-label="Добавить блюдо"
+      onClick={() => navigate('/dish/new?' + params)}><PlusIcon size={28} /></button>
   </div>;
 }

@@ -14,8 +14,8 @@ import { goBack } from '../router';
 import { Segmented } from '../ui/Segmented';
 
 const THEME_HINT: Record<ThemePref, string> = {
-  dark: 'Всегда тёмная',
-  light: 'Всегда светлая — по умолчанию',
+  dark: 'Всегда тёмная — по умолчанию',
+  light: 'Всегда светлая',
   system: 'Как настроен телефон',
 };
 

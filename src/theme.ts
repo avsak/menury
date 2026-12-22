@@ -13,7 +13,7 @@ export function readThemePref(): ThemePref {
   } catch {
     /* storage unavailable */
   }
-  return 'light';
+  return 'dark';
 }
 
 export function applyTheme(pref: ThemePref): void {

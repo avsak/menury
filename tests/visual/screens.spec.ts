@@ -29,7 +29,11 @@ for (const theme of ['light', 'dark'] as const) {
     await page.addInitScript(() => { Math.random = () => 0.3; });
     await page.clock.setFixedTime(new Date('2026-12-22T12:00:00+03:00'));
     await page.goto('./#/settings');
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+    await expect(page.getByRole('tab', { name: 'Тёмная' })).toHaveAttribute('aria-selected', 'true');
     await page.getByRole('tab', { name: theme === 'light' ? 'Светлая' : 'Тёмная' }).click();
+    await page.reload();
+    await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
     await page.locator('input[type=file]').first().setInputFiles({
       name: 'visual-test.json',
       mimeType: 'application/json',
@@ -82,7 +86,19 @@ for (const theme of ['light', 'dark'] as const) {
     await expectScreenGutter(search);
     await expectScreenGutter(page.getByRole('button', { name: 'Десерты' }));
     expect((await page.locator('.search').boundingBox())!.height).toBeLessThanOrEqual(48);
+    const add = page.getByRole('button', { name: 'Добавить блюдо' });
+    const addBounds = (await add.boundingBox())!;
+    const bottomNav = (await page.locator('.bottom-nav').boundingBox())!;
+    expect(addBounds.width).toBe(addBounds.height);
+    expect(bottomNav.y - addBounds.y - addBounds.height).toBeCloseTo(12, 0);
+    expect(addBounds.x + addBounds.width).toBeCloseTo(bottomNav.x + bottomNav.width, 0);
     await capture(page, testInfo, '09-collection');
+    await page.getByRole('button', { name: 'Десерты' }).click();
+    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+    const lastRow = (await page.locator('.collection-row').last().boundingBox())!;
+    expect(lastRow.y + lastRow.height).toBeLessThanOrEqual((await add.boundingBox())!.y);
+    await capture(page, testInfo, '09b-collection-end');
+    await page.getByRole('button', { name: 'Десерты' }).click();
     await page.getByRole('button', { name: /Сырники/ }).first().click();
     await expect(page.getByLabel('Название')).toHaveValue('Сырники');
     await capture(page, testInfo, '10-dish-form', true);
