@@ -4,12 +4,14 @@ import { dishMeta } from '../domain/format';
 import { CATEGORIES } from '../domain/types';
 import type { Category, Dish } from '../domain/types';
 import { useDishes, useToday } from '../hooks';
-import { navigate } from '../router';
+import { canGoBack, goBack, navigate, useBackSwipe } from '../router';
 import { CoverThumb } from '../ui/Cover';
 import { CategoryPicker } from '../ui/CategoryPicker';
-import { PlusIcon, SearchIcon, SettingsIcon } from '../ui/icons';
+import { BackIcon, PlusIcon, SearchIcon, SettingsIcon } from '../ui/icons';
 
 export function Dishes({ params }: { params: URLSearchParams }) {
+  const back = canGoBack() ? () => goBack('/ideas') : undefined;
+  useBackSwipe(back);
   const category = CATEGORIES.find((c) => c === params.get('category'));
   const tryOnly = params.has('try');
   const search = params.get('q') ?? '';
@@ -36,7 +38,10 @@ export function Dishes({ params }: { params: URLSearchParams }) {
   };
   return <div className="screen screen--collection">
     <header className="screen-header screen-header--row">
-      <h1>Мои блюда</h1>
+      <div className="screen-header__title">
+        {back && <button className="icon-btn" aria-label="Назад" onClick={back}><BackIcon /></button>}
+        <h1>Мои блюда</h1>
+      </div>
       <button className="icon-btn" aria-label="Настройки" onClick={() => navigate('/settings')}><SettingsIcon /></button>
     </header>
     <div className="collection-controls">

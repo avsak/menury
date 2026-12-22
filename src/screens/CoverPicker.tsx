@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { TAB_LABEL } from '../domain/format';
 import { ART_NAMES, ART_PICKER_ORDER, COVER_COLORS } from '../domain/palette';
 import type { Cover, Category } from '../domain/types';
+import { useBackSwipe } from '../router';
 import { Art } from '../ui/Cover';
 import { BackIcon } from '../ui/icons';
 
@@ -92,6 +93,7 @@ export function CoverPicker({ name, meals, initial, onDone, onBack }: Props) {
 }
 
 export function TopBar({ title, onBack }: { title: string; onBack: () => void }) {
+  useBackSwipe(onBack);
   return (
     <div className="top-bar">
       <button type="button" className="icon-btn" aria-label="Назад" onClick={onBack}>

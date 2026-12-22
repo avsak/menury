@@ -1,4 +1,4 @@
-import { navigate } from '../router';
+import { canGoBack, goBack, navigate } from '../router';
 import { IdeasIcon, ListIcon } from './icons';
 
 const ITEMS = [
@@ -16,7 +16,9 @@ export function BottomNav({ current }: { current: string }) {
           aria-current={current === path ? 'page' : undefined}
           onClick={(e) => {
             e.preventDefault();
-            if (current !== path) navigate(path, { replace: true });
+            if (current === path) return;
+            if (current === '/dishes' && canGoBack()) goBack(path);
+            else navigate(path, { replace: true });
           }}
         >
           <Icon />

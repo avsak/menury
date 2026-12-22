@@ -14,6 +14,9 @@ import { Segmented } from '../ui/Segmented';
 
 let sessionTab = tabForTime(new Date());
 let sessionFilters: IdeaFilter[] = [];
+let sessionCurrentId: string | undefined;
+let sessionAcceptedId: string | undefined;
+let sessionExpanded = false;
 const FILTER_ORDER: IdeaFilter[] = ['fast', 'light', 'new', 'easy', 'batch', 'noCook', 'forgotten'];
 
 export function Ideas() {
@@ -22,9 +25,9 @@ export function Ideas() {
   const history = useHistory();
   const [tab, setTab] = useState<IdeaTab>(sessionTab);
   const [filters, setFilters] = useState<IdeaFilter[]>(sessionFilters);
-  const [currentId, setCurrentId] = useState<string>();
-  const [acceptedId, setAcceptedId] = useState<string>();
-  const [expanded, setExpanded] = useState(false);
+  const [currentId, setCurrentId] = useState(sessionCurrentId);
+  const [acceptedId, setAcceptedId] = useState(sessionAcceptedId);
+  const [expanded, setExpanded] = useState(sessionExpanded);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const card = useRef<HTMLElement>(null);
@@ -38,6 +41,11 @@ export function Ideas() {
   const shown = order.find((dish) => dish.id === roulette.flashId) ?? current;
   const decided = !!decision && decision.id === acceptedId && current?.id === decision.dishId;
   const alternatives = alternativeIdeas(order, current?.id, expanded);
+  useEffect(() => {
+    if (dishes) sessionCurrentId = current?.id;
+    sessionAcceptedId = acceptedId;
+    sessionExpanded = expanded;
+  }, [dishes, current?.id, acceptedId, expanded]);
   useEffect(() => {
     if (!revealCard.current && !decided) return;
     revealCard.current = false;
@@ -90,10 +98,16 @@ export function Ideas() {
     </div>
     <div className="stack">
       {shown && current ? <article ref={card} className={`idea-card${roulette.spinning ? ' is-spinning' : ''}${roulette.landed ? ' is-landed' : ''}`} style={{ background: coverColor(shown.cover) }}>
-        <div className="idea-card__top"><div className="idea-card__text">
-          <div className="kicker">{TAB_LABEL[tab]}</div><h2 className="idea-card__title" key={roulette.tick}>{shown.name}</h2>
+        <div className="idea-card__top">
+          <div className="kicker">{TAB_LABEL[tab]}</div>
+          <h2 className="idea-card__title" key={roulette.tick}>
+            <button type="button" className="idea-card__dish" title="Открыть карточку блюда" disabled={roulette.spinning || busy}
+              onClick={() => navigate('/dish/' + encodeURIComponent(shown.id))}>
+              <span>{shown.name}</span><span className="idea-card__arrow" aria-hidden="true">›</span>
+            </button>
+          </h2>
           <div className="chips-on-cover">{cookTimeLabel(shown) && <span>{cookTimeLabel(shown)}</span>}
-            <span>{lastCookedLabel(shown, today)}</span></div></div>
+            <span>{lastCookedLabel(shown, today)}</span></div>
           <div className="idea-card__art"><Art art={shown.cover.art} size={100} /></div>
         </div><div className="idea-card__actions">
           <button className="btn-on-cover btn-roulette" disabled={(decided ? alternatives.total === 0 && order.length > 0 : order.length < 2) || roulette.spinning || busy} onClick={next}>
@@ -118,7 +132,7 @@ export function Ideas() {
         </button>}
       </section>}
       <div className="tiles">{tiles.map(([label, title, query], i) => <a key={query} className="tile" href={'#/dishes?' + query}
-        onClick={(event) => { event.preventDefault(); navigate('/dishes?' + query, { replace: true }); }}>
+        onClick={(event) => { event.preventDefault(); navigate('/dishes?' + query); }}>
         <span className="tile__icon tile__icon--breakfast">{i === 0 ? <RecipeIcon size={18} /> : <SnackIcon size={18} />}</span>
         <span className="tile__text"><span className="tile__label">{label}</span><span className="tile__title">{title}</span></span>
       </a>)}</div>

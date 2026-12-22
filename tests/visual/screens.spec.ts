@@ -24,6 +24,24 @@ async function expectScreenGutter(locator: Locator) {
   expect(edges.right).toBeGreaterThanOrEqual(15);
 }
 
+async function swipeBack(page: Page) {
+  await page.evaluate(() => {
+    const target = document.elementFromPoint(10, 200)!;
+    const dispatch = (type: string, x: number, y: number) => {
+      const event = new Event(type, { bubbles: true });
+      const touch = { clientX: x, clientY: y };
+      Object.defineProperties(event, {
+        touches: { value: type === 'touchend' ? [] : [touch] },
+        changedTouches: { value: [touch] },
+      });
+      target.dispatchEvent(event);
+    };
+    dispatch('touchstart', 10, 200);
+    dispatch('touchmove', 60, 202);
+    dispatch('touchend', 125, 204);
+  });
+}
+
 for (const theme of ['light', 'dark'] as const) {
   test(`screens · ${theme}`, async ({ page }, testInfo) => {
     await page.addInitScript(() => { Math.random = () => 0.3; });
@@ -63,6 +81,21 @@ for (const theme of ['light', 'dark'] as const) {
     const acceptButton = await page.getByRole('button', { name: 'Принято!' }).boundingBox();
     const nav = await page.locator('.bottom-nav').boundingBox();
     expect(acceptButton!.y + acceptButton!.height).toBeLessThanOrEqual(nav!.y);
+    const suggestion = page.locator('.idea-card__dish');
+    const cardHeight = (await page.locator('.idea-card').boundingBox())!.height;
+    const names = new Set<string>();
+    for (let i = 0; i < 8; i++) {
+      names.add((await suggestion.locator('span').first().textContent())!);
+      await page.getByRole('button', { name: 'Другая идея' }).click();
+      expect((await page.locator('.idea-card').boundingBox())!.height).toBeCloseTo(cardHeight, 0);
+    }
+    expect(names.size).toBe(8);
+    const suggestedName = (await suggestion.locator('span').first().textContent())!;
+    await suggestion.click();
+    await expect(page.getByLabel('Название')).toHaveValue(suggestedName);
+    await swipeBack(page);
+    await expect(page).toHaveURL(/#\/ideas$/);
+    await expect(suggestion).toContainText(suggestedName);
     await page.getByRole('button', { name: /Показать ещё/ }).click();
     await capture(page, testInfo, '05-expanded-ideas', true);
     await page.getByRole('button', { name: 'Запечённая рыба с овощами и картофелем', exact: true }).click();
@@ -93,6 +126,11 @@ for (const theme of ['light', 'dark'] as const) {
     expect(bottomNav.y - addBounds.y - addBounds.height).toBeCloseTo(12, 0);
     expect(addBounds.x + addBounds.width).toBeCloseTo(bottomNav.x + bottomNav.width, 0);
     await capture(page, testInfo, '09-collection');
+    await swipeBack(page);
+    await expect(page).toHaveURL(/#\/ideas$/);
+    await expect(page.getByText('Нет подходящих блюд')).toBeVisible();
+    await page.getByRole('link', { name: /К чаю/ }).click();
+    await expect(page.getByRole('button', { name: 'Десерты' })).toHaveAttribute('aria-pressed', 'true');
     await page.getByRole('button', { name: 'Десерты' }).click();
     await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
     const lastRow = (await page.locator('.collection-row').last().boundingBox())!;
