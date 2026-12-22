@@ -162,3 +162,32 @@ for (const theme of ['light', 'dark'] as const) {
     await capture(page, testInfo, '12-new-dish', true);
   });
 }
+
+test('Подача блюда и отмена выбора', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await page.goto('./#/settings');
+  await page.locator('input[type=file]').first().setInputFiles({
+    name: 'serving.json',
+    mimeType: 'application/json',
+    buffer: Buffer.from(JSON.stringify(fixture)),
+  });
+  await page.getByRole('dialog').getByRole('button', { name: 'Добавить новое' }).click();
+  await expect(page.getByRole('dialog')).toBeHidden();
+  await page.goto('./#/ideas');
+  await page.getByRole('tab', { name: 'Основное' }).click();
+  const dish = page.locator('.idea-card__dish');
+  const first = await dish.innerText();
+  const accept = page.getByRole('button', { name: 'Принято!' });
+  await page.getByRole('button', { name: 'Другая идея' }).click();
+  await expect(page.locator('.serving-lid')).toBeVisible();
+  await expect(accept).toBeDisabled();
+  await expect(accept).toBeEnabled();
+  await expect(dish).not.toHaveText(first);
+  await expect(page.locator('.serving-lid')).toHaveCount(0);
+  await expect(page.locator('.serving-dish [class]').first()).not.toHaveCSS('animation-name', 'none');
+  await accept.click();
+  await expect(page.locator('.decision-stamp')).toHaveCSS('animation-name', 'stamp');
+  await page.locator('.idea-card').getByText('Отменить выбор').click();
+  await expect(accept).toBeEnabled();
+  await expect(page.locator('.decision-stamp')).toHaveCount(0);
+});

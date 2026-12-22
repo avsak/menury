@@ -991,58 +991,136 @@ a {
   font-weight: 600;
 }
 
-/* ---------- «Другая идея» roulette ---------- */
-
+/* Подача блюда. The dish changes while the lid is down. */
 .idea-card {
-  transition: background-color 0.12s ease;
+  transition: background-color 320ms ease;
 }
-.idea-card.is-spinning .idea-card__title {
-  animation: reel-in 0.09s ease-out;
+.idea-card__art {
+  position: relative;
+  pointer-events: none;
 }
-.idea-card.is-spinning .idea-card__art {
-  animation: art-flick 0.1s ease-out;
+.serving-dish,
+.serving-dish svg,
+.serving-lid {
+  display: block;
+  width: 100%;
+  height: 100%;
 }
-.idea-card.is-landed {
-  animation: card-land 0.5s cubic-bezier(0.34, 1.56, 0.64, 1);
+.serving-lid {
+  position: absolute;
+  inset: 0;
+  filter: drop-shadow(0 4px 3px #45334d20);
 }
-.idea-card.is-landed .idea-card__art {
-  animation: art-pop 0.5s cubic-bezier(0.34, 1.56, 0.64, 1);
-}
-.idea-card.is-landed .idea-card__title {
-  animation: reel-land 0.35s cubic-bezier(0.34, 1.56, 0.64, 1);
-}
-.idea-card.is-spinning .btn-roulette svg {
-  animation: dice-spin 0.45s linear infinite;
-}
-.idea-card.is-spinning .btn-roulette:disabled,
-.idea-card.is-spinning .btn-accent:disabled {
+[data-serving] .idea-card__actions button:disabled {
   opacity: 1;
 }
-
-@keyframes reel-in {
-  from { transform: translateY(-45%); opacity: 0.2; }
-  to { transform: none; opacity: 1; }
+[data-serving='covering'] .serving-lid {
+  animation: cover-dish 320ms ease-in-out both;
 }
-@keyframes reel-land {
-  from { transform: translateY(-30%); opacity: 0.4; }
-  to { transform: none; opacity: 1; }
+[data-serving='opening'] .serving-lid {
+  animation: lift-lid 480ms ease-in-out both;
 }
-@keyframes art-flick {
-  from { transform: rotate(-12deg) scale(0.85); }
+[data-serving='covering'] .serving-dish {
+  animation: tuck-dish 320ms ease-in both;
+}
+[data-serving='opening'] .serving-dish {
+  animation: serve-dish 480ms ease-out both;
+}
+[data-serving='covering'] :is(.idea-card__title, .chips-on-cover) {
+  animation: fade-label 180ms 100ms ease-in both;
+}
+[data-serving='opening'] :is(.idea-card__title, .chips-on-cover) {
+  animation: fade-label 300ms 80ms ease-out reverse both;
+}
+@keyframes cover-dish {
+  from { transform: translateY(-85%) rotate(-18deg); opacity: 0; }
+  40% { opacity: 1; }
+  78% { transform: translateY(3%) scaleY(.95); }
   to { transform: none; }
 }
-@keyframes art-pop {
-  0% { transform: scale(0.7) rotate(-10deg); }
-  60% { transform: scale(1.12) rotate(4deg); }
-  100% { transform: none; }
+@keyframes lift-lid {
+  0%, 12% { transform: none; }
+  25% { transform: rotate(5deg); opacity: 1; }
+  80%, 100% { transform: translate(22%, -95%) rotate(24deg); opacity: 0; }
 }
-@keyframes card-land {
-  0% { transform: scale(0.97); }
-  55% { transform: scale(1.02); }
-  100% { transform: none; }
+@keyframes tuck-dish {
+  0%, 25% { transform: none; opacity: 1; }
+  75%, 100% { transform: translateY(12%) scale(.5); opacity: 0; }
 }
-@keyframes dice-spin {
-  to { transform: rotate(360deg); }
+@keyframes serve-dish {
+  0%, 22% { transform: translateY(12%) scale(.5); opacity: 0; }
+  65% { transform: scale(1.06); opacity: 1; }
+  to { transform: none; }
+}
+@keyframes fade-label {
+  to { opacity: 0; transform: translateY(5px); }
+}
+
+/* Ingredient motions rest between short gestures. */
+.serving-dish [class] {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: ingredient 5s ease-in-out infinite;
+}
+.serving-dish .late { animation-delay: .24s; }
+.serving-dish .yolk { --gesture: scale(1.16, .86); --rebound: scale(.92, 1.1); }
+.serving-dish .twirl { --gesture: rotate(32deg); }
+.serving-dish .leaf { --gesture: translateY(-5px) rotate(12deg); }
+.serving-dish .tail { --gesture: rotate(22deg); --rebound: rotate(-16deg); transform-origin: left; }
+.serving-dish .hop { --gesture: translateY(-8px); --rebound: translateY(1px) scale(1.1, .9); }
+.serving-dish .bun { --gesture: translateY(-6px) rotate(-4deg); --rebound: translateY(2px); }
+.serving-dish .sticks { --gesture: rotate(-8deg); transform-origin: right; }
+.serving-dish .pick { --gesture: rotate(-12deg); --rebound: rotate(8deg); transform-origin: bottom; }
+.serving-dish .tomato { --gesture: translate(6px, -3px); }
+.serving-dish :is(.syrup, .cheese, .melt) {
+  transform-origin: top;
+  animation-name: trickle;
+}
+.serving-dish .syrup { --stretch: 2; }
+.serving-dish .cheese { --stretch: 2.4; }
+.serving-dish .melt { --stretch: 1.85; }
+.serving-dish .steam { animation: steam 3.6s ease-in-out infinite; }
+.serving-dish .glint { animation-name: glint; }
+@keyframes ingredient {
+  0%, 10%, 34%, 100% { transform: none; }
+  19% { transform: var(--gesture); }
+  26% { transform: var(--rebound, none); }
+}
+@keyframes trickle {
+  0%, 10%, 70%, 100% { transform: none; }
+  48% { transform: scaleY(var(--stretch)); }
+}
+@keyframes steam {
+  0%, 100% { transform: translateY(7px); opacity: .25; }
+  45% { transform: translate(2px, -2px); opacity: 1; }
+  78% { transform: translate(-2px, -10px); opacity: 0; }
+  80% { transform: translateY(8px); opacity: 0; }
+}
+@keyframes glint {
+  0%, 12%, 40%, 100% { opacity: .7; }
+  25% { opacity: 1; transform: translate(4px, -2px) scale(1.2); }
+}
+
+.decision-stamp {
+  display: inline-block;
+  padding: 3px 8px;
+  border: 2px solid;
+  border-radius: 7px;
+  outline: 1px solid;
+  outline-offset: -5px;
+  color: #295548;
+  font-size: 13px;
+  font-weight: 800;
+  letter-spacing: .07em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  transform: rotate(-6deg);
+  animation: stamp 380ms ease-out;
+}
+@keyframes stamp {
+  from { opacity: 0; transform: rotate(-15deg) scale(1.55); }
+  36% { opacity: 1; transform: rotate(-5deg) scale(.9); }
+  60% { transform: rotate(-7deg) scale(1.05); }
 }
 @media (prefers-reduced-motion: reduce) {
   .idea-card,
@@ -1050,6 +1128,7 @@ a {
     animation: none !important;
     transition: none !important;
   }
+  .serving-lid { display: none; }
 }
 
 .field__link {
@@ -1385,10 +1464,6 @@ a {
     width: 64px;
     height: 64px;
     margin: 0;
-  }
-  .idea-card__art .art {
-    width: 100%;
-    height: 100%;
   }
   .idea-card__actions > * {
     font-size: 13px;
