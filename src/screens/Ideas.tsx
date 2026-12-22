@@ -10,7 +10,7 @@ import { useDishes, useHistory, useToday } from '../hooks';
 import { navigate } from '../router';
 import { Serving } from '../ui/Serving';
 import { coverColor } from '../ui/Cover';
-import { RecipeIcon, ShuffleIcon, SnackIcon, SettingsIcon } from '../ui/icons';
+import { RecipeIcon, ShuffleIcon, SnackIcon, SettingsIcon, UndoIcon } from '../ui/icons';
 import { Segmented } from '../ui/Segmented';
 
 let sessionTab = tabForTime(new Date());
@@ -120,7 +120,9 @@ export function Ideas() {
     <div className="stack">
       {current ? <article ref={card} className="idea-card" data-serving={serving?.phase} style={{ background: coverColor(current.cover) }}>
         <div className="idea-card__top">
-          <div className="kicker">{TAB_LABEL[tab]}</div>
+          <div className="kicker" role="status">
+            {decided ? <span className="decision-stamp">Решено ✓</span> : TAB_LABEL[tab]}
+          </div>
           <h2 className="idea-card__title" aria-live="polite">
             <button type="button" className="idea-card__dish" title="Открыть карточку блюда" disabled={!!serving || busy}
               onClick={() => navigate('/dish/' + encodeURIComponent(current.id))}>
@@ -133,9 +135,14 @@ export function Ideas() {
         </div><div className="idea-card__actions">
           <button className="btn-on-cover btn-roulette" disabled={(decided ? alternatives.total === 0 && order.length > 0 : order.length < 2) || !!serving || busy} onClick={next}>
             <ShuffleIcon size={18} />{decided ? 'Ещё идеи' : 'Другая идея'}</button>
-          <button className={decided ? 'btn-accent is-decided' : 'btn-accent'} disabled={decided || busy || !!serving} onClick={() => void take()}>
-            {decided ? <span className="decision-stamp">Решено ✓</span> : 'Принято!'}</button>
-        </div>{decided && <button className="btn-on-cover" onClick={() => void cancel()} disabled={busy || !!serving}>Отменить выбор</button>}
+          {decided ? (
+            <button className="btn-on-cover" aria-label="Отменить выбор" disabled={busy || !!serving} onClick={() => void cancel()}>
+              <UndoIcon size={18} />Отменить
+            </button>
+          ) : (
+            <button className="btn-accent" disabled={busy || !!serving} onClick={() => void take()}>Принято!</button>
+          )}
+        </div>
       </article> : dishes && <article className="empty-card"><h2>Нет подходящих блюд</h2>
         {filters.length ? <button className="btn-accent" onClick={() => changeFilters([])}>Сбросить фильтры</button>
           : <button className="btn-accent" onClick={() => navigate('/dish/new?category=' + tab)}>Добавить блюдо</button>}

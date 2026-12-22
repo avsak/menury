@@ -1,4 +1,4 @@
-/* Menury — flat style: no borders around cards, no shadows; surfaces of different lightness. */
+/* Menury — flat style: flat cards, floating navigation; surfaces of different lightness. */
 
 *,
 *::before,
@@ -306,7 +306,12 @@ a {
   gap: 8px 10px;
   align-items: start;
 }
-.idea-card__top .kicker { grid-area: kicker; }
+.idea-card__top .kicker {
+  grid-area: kicker;
+  display: flex;
+  align-items: center;
+  height: 18px;
+}
 .idea-card__title {
   grid-area: title;
   margin: 0;
@@ -969,6 +974,8 @@ a {
   max-width: calc(var(--screen-max) - var(--screen-gutter) - var(--screen-gutter));
   margin: 0 auto;
   height: var(--nav-height);
+  border: 1px solid var(--nav-outline);
+  box-shadow: 0 4px 20px var(--nav-shadow);
   background: var(--surface);
   border-radius: 22px;
   display: grid;
@@ -978,6 +985,9 @@ a {
 }
 .bottom-nav a {
   display: flex;
+  justify-content: center;
+  min-height: 54px;
+  border-radius: 17px;
   flex-direction: column;
   align-items: center;
   gap: 3px;
@@ -987,8 +997,9 @@ a {
   white-space: nowrap;
 }
 .bottom-nav a[aria-current='page'] {
-  color: var(--text);
-  font-weight: 600;
+  background: var(--segmentActiveBg);
+  color: var(--segmentActiveText);
+  font-weight: 800;
 }
 
 /* Подача блюда. The dish changes while the lid is down. */
@@ -1102,7 +1113,8 @@ a {
 }
 
 .decision-stamp {
-  display: inline-block;
+  margin-bottom: 6px;
+  line-height: 14px;
   padding: 3px 8px;
   border: 2px solid;
   border-radius: 7px;
@@ -1114,7 +1126,7 @@ a {
   letter-spacing: .07em;
   text-transform: uppercase;
   white-space: nowrap;
-  transform: rotate(-6deg);
+  transform: rotate(-4deg);
   animation: stamp 380ms ease-out;
 }
 @keyframes stamp {
@@ -1432,11 +1444,6 @@ a {
   max-width: 46%;
   font-size: 13px;
   line-height: 1.2;
-}
-.idea-card .is-decided {
-  opacity: 1;
-  background: var(--onCover-chip);
-  color: var(--onCover);
 }
 @media (max-width: 360px) {
   .category-grid .pill {

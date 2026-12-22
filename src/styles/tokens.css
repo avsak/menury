@@ -7,7 +7,9 @@
   --divider: #332F3A;
   --text: #F6F0F4;
   --muted: #B0A8B6;
-  --navInactive: #8E8695;
+  --navInactive: #B0A8B6;
+  --nav-outline: #554E60;
+  --nav-shadow: #0C081480;
   --accent: #F4A99A;
   --onAccent: #3A2420;
   --link: #F7B4A2;
@@ -32,7 +34,9 @@
   --divider: #F5ECE7;
   --text: #3A3340;
   --muted: #857B8A;
-  --navInactive: #A79DAB;
+  --navInactive: #716777;
+  --nav-outline: #E4D6D1;
+  --nav-shadow: #4B283229;
   --accent: #F4A99A;
   --onAccent: #3A2420;
   --link: #C2573E;

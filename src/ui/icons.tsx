@@ -71,6 +71,11 @@ export const SearchIcon = (p: P) => (
     <path d="M20 20l-4-4" />
   </Icon>
 );
+export const UndoIcon = (p: P) => (
+  <Icon {...p}>
+    <path d="M9 4 4 9l5 5M4 9h10a6 6 0 0 1 0 12h-2" />
+  </Icon>
+);
 export const BackIcon = (p: P) => (
   <Icon {...p}>
     <path d="M15 5l-7 7 7 7" />

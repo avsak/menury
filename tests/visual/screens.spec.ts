@@ -102,7 +102,9 @@ for (const theme of ['light', 'dark'] as const) {
     await expect(page.getByRole('heading', { name: 'Запечённая рыба с овощами и картофелем' })).toBeVisible();
     await capture(page, testInfo, '05b-long-name');
     await page.getByRole('button', { name: 'Принято!' }).click();
-    const decided = page.getByRole('button', { name: 'Решено ✓' });
+    const decided = page.getByRole('button', { name: 'Отменить выбор' });
+    await expect(page.getByRole('status')).toHaveText('Решено ✓');
+    expect((await page.locator('.idea-card').boundingBox())!.height).toBeCloseTo(cardHeight, 0);
     await expect(decided).toBeVisible();
     await expect(decided).toBeInViewport();
     await capture(page, testInfo, '06-decision');
@@ -187,7 +189,7 @@ test('Подача блюда и отмена выбора', async ({ page }) =>
   await expect(page.locator('.serving-dish [class]').first()).not.toHaveCSS('animation-name', 'none');
   await accept.click();
   await expect(page.locator('.decision-stamp')).toHaveCSS('animation-name', 'stamp');
-  await page.locator('.idea-card').getByText('Отменить выбор').click();
+  await page.getByRole('button', { name: 'Отменить выбор' }).click();
   await expect(accept).toBeEnabled();
   await expect(page.locator('.decision-stamp')).toHaveCount(0);
 });
