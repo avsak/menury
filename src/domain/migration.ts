@@ -68,3 +68,21 @@ export function migrateCollection(rows: Record<string, unknown>[], entries: Lega
     }),
   };
 }
+
+const SOUP_NAMES = new Set(['суп', 'борщ', 'щи', 'уха', 'рассольник', 'солянка', 'окрошка', 'харчо', 'свекольник', 'холодник', 'гаспачо', 'бульон']);
+
+function isSoupName(name: string): boolean {
+  return name.toLowerCase().replaceAll('ё', 'е').split(/[^\p{L}]+/u).some((word) => SOUP_NAMES.has(word));
+}
+
+/** Promote recognizable soups from the old main category while keeping stable IDs and dates. */
+export function migrateSoups(dishes: Dish[], history: HistoryEntry[]) {
+  return {
+    dishes: dishes.map((dish) => {
+      if (!dish.categories.includes('main') || dish.categories.includes('soups') || !isSoupName(dish.name)) return dish;
+      return { ...dish, categories: dish.categories.map((category): Category => category === 'main' ? 'soups' : category) };
+    }),
+    history: history.map((entry): HistoryEntry => entry.tab === 'main' && isSoupName(entry.dishName)
+      ? { ...entry, tab: 'soups' } : entry),
+  };
+}

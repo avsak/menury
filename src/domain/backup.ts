@@ -2,12 +2,12 @@ import { addDays, toLocalDate } from './dates';
 import { COOK_TIMES, DEFAULT_COVER } from './types';
 import type { CookTime, Cover, Dish, HistoryEntry } from './types';
 import type { LegacyHistoryEntry } from './migration';
-import { categoryFor, migrateDish, migrateHistory } from './migration';
+import { categoryFor, migrateDish, migrateHistory, migrateSoups } from './migration';
 import { compareHistory } from './history';
 import { ART_COUNT, COLOR_COUNT } from './palette';
 
-/** Version 3: categories, features and independently identified decisions. */
-export const BACKUP_VERSION = 3;
+/** Version 4: separate soup category; version 3 introduced stable decision IDs. */
+export const BACKUP_VERSION = 4;
 
 export interface Backup {
   app: 'menury';
@@ -48,10 +48,10 @@ export function parseBackup(text: string, today: string, newId: () => string): P
     throw new BackupError('Это не файл Menury: не получилось прочитать JSON.');
   }
   if (isObject(raw)) {
-    if ('version' in raw && ![1, 2, BACKUP_VERSION].includes(raw.version as number)) {
+    if ('version' in raw && ![1, 2, 3, BACKUP_VERSION].includes(raw.version as number)) {
       throw new BackupError('Версия файла Menury не поддерживается.');
     }
-    if (('history' in raw || raw.version === BACKUP_VERSION) && !Array.isArray(raw.history)) {
+    if (('history' in raw || raw.version === 3 || raw.version === BACKUP_VERSION) && !Array.isArray(raw.history)) {
       throw new BackupError('Не удалось прочитать журнал в файле.');
     }
   }
@@ -73,18 +73,20 @@ export function parseBackup(text: string, today: string, newId: () => string): P
   const rawHistory = isObject(raw) && Array.isArray(raw.history) ? raw.history : [];
   const history = new Map<string, LegacyHistoryEntry>();
   for (const item of rawHistory) {
-    const entry = normalizeEntry(item, names, isObject(raw) && raw.version === BACKUP_VERSION);
+    const entry = normalizeEntry(item, names, isObject(raw) && (raw.version === 3 || raw.version === BACKUP_VERSION));
     if (entry && !history.has(entry.id)) history.set(entry.id, entry);
   }
-  return { dishes, history: migrateHistory([...history.values()]), skipped: list.length - dishes.length + rawHistory.length - history.size };
+  const collection = { dishes, history: migrateHistory([...history.values()]) };
+  const migrated = isObject(raw) && raw.version === BACKUP_VERSION ? collection : migrateSoups(collection.dishes, collection.history);
+  return { ...migrated, skipped: list.length - dishes.length + rawHistory.length - history.size };
 }
 
-function normalizeEntry(item: unknown, names: Map<string, string>, currentVersion: boolean): LegacyHistoryEntry | null {
+function normalizeEntry(item: unknown, names: Map<string, string>, requiresStableId: boolean): LegacyHistoryEntry | null {
   if (!isObject(item)) return null;
   const { date, tab, dishId } = item;
   const validId = typeof item.id === 'string' && !!item.id.trim();
   const validOrder = typeof item.order === 'number' && Number.isSafeInteger(item.order) && item.order >= 0;
-  if (currentVersion && (!validId || !validOrder)) return null;
+  if (requiresStableId && (!validId || !validOrder)) return null;
   if (!isLocalDate(date)) return null;
   if (typeof tab !== 'string' || !categoryFor(tab)) return null;
   if (typeof dishId !== 'string' || !dishId) return null;

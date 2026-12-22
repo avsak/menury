@@ -25,7 +25,8 @@ describe('tabForTime', () => {
 describe('candidatesFor', () => {
   const dishes = [
     dish('Сырники'),
-    dish('Борщ', { categories: ['main'] }),
+    dish('Борщ', { categories: ['soups'] }),
+    dish('Плов', { categories: ['main'] }),
     dish('Пицца', { categories: ['treats'] }),
     dish('Брускетты', { categories: ['snacks'] }),
     dish('Шакшука', { wantToTry: true, categories: ['breakfast'] }),
@@ -33,7 +34,8 @@ describe('candidatesFor', () => {
 
   it('takes «often» dishes for the meal', () => {
     expect(candidatesFor(dishes, 'breakfast').map((d) => d.name)).toEqual(['Сырники']);
-    expect(candidatesFor(dishes, 'main').map((d) => d.name)).toEqual(['Борщ']);
+    expect(candidatesFor(dishes, 'main').map((d) => d.name)).toEqual(['Плов']);
+    expect(candidatesFor(dishes, 'soups').map((d) => d.name)).toEqual(['Борщ']);
   });
 
   it('takes only new recipes with new filter', () => {

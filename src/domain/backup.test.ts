@@ -154,11 +154,24 @@ describe('journal in the file', () => {
         { date: '2026-12-10', tab: 'lunch', dishId: 'a', dishName: 'Борщ' },
       ],
     }), today, newId);
-    expect(parsed.dishes[0].categories).toEqual(['main']);
+    expect(parsed.dishes[0].categories).toEqual(['soups']);
     expect(parsed.history.map(({ id, tab, order }) => ({ id, tab, order }))).toEqual([
-      { id: '2026-12-10:lunch', tab: 'main', order: 1 },
+      { id: '2026-12-10:lunch', tab: 'soups', order: 1 },
       { id: '2026-12-10:dinner', tab: 'main', order: 2 },
     ]);
+  });
+
+  it('moves recognizable soups from v3 and preserves explicit v4 category choices', () => {
+    const dishes = [dish('a', 'Суп-пюре'), dish('b', 'Плов'), dish('c', 'Щи')];
+    const first = { ...entry('2026-12-10', 'main', 'a', 'Суп-пюре'), id: 'first' };
+    const second = { ...entry('2026-12-10', 'main', 'c', 'Щи'), id: 'second', order: 2 };
+    const parsed = parseBackup(JSON.stringify({ version: 3, dishes, history: [first, second] }), today, newId);
+    expect(parsed.dishes.map((d) => d.categories)).toEqual([['soups'], ['main'], ['soups']]);
+    expect(parsed.history).toEqual([{ ...first, tab: 'soups' }, { ...second, tab: 'soups' }]);
+    expect(parseBackup(JSON.stringify(makeBackup(parsed.dishes, parsed.history, new Date())), today, newId)).toEqual(parsed);
+    const exported = makeBackup(dishes, [first, second], new Date());
+    expect(parseBackup(JSON.stringify(exported), today, newId).dishes).toEqual(dishes);
+    expect(parseBackup(JSON.stringify(exported), today, newId).history).toEqual([first, second]);
   });
 
   it('reports skipped invalid records and rejects malformed or unsupported backup envelopes', () => {

@@ -27,7 +27,7 @@ describe('computeStats', () => {
     expect(s.cooked).toBe(3);
     expect(s.ordered).toBe(1);
     expect(s.distinct).toBe(3);
-    expect(s.byTab).toEqual({ breakfast: 0, main: 3, salads: 0, desserts: 0, snacks: 0, treats: 1 });
+    expect(s.byTab).toEqual({ breakfast: 0, soups: 0, main: 3, salads: 0, desserts: 0, snacks: 0, treats: 1 });
     expect(s.top.map((d) => [d.name, d.count])).toEqual([['Борщ', 2], ['Плов', 1], ['Пицца', 1]]);
   });
 

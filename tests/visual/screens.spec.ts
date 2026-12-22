@@ -106,6 +106,14 @@ for (const theme of ['light', 'dark'] as const) {
     await expect(decided).toBeVisible();
     await expect(decided).toBeInViewport();
     await capture(page, testInfo, '06-decision');
+    await page.getByRole('tab', { name: 'Супы' }).click();
+    await expect(page.getByRole('heading', { name: 'Гороховый суп' })).toBeVisible();
+    await capture(page, testInfo, '06b-soups');
+    await page.locator('.idea-card__dish').click();
+    await expect(page.getByLabel('Название')).toHaveValue('Гороховый суп');
+    await expect(page.getByRole('button', { name: 'Супы' })).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.getByRole('button', { name: 'Основное' })).toHaveAttribute('aria-pressed', 'false');
+    await swipeBack(page);
     await page.getByRole('tab', { name: 'Салаты' }).click();
     await expect(page.getByRole('heading', { name: 'Овощной салат' })).toBeVisible();
     await capture(page, testInfo, '07-salads');

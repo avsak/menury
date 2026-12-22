@@ -2,7 +2,7 @@ import { daysBetween, toLocalDate } from './dates';
 import type { Category, CookTime, Dish } from './types';
 
 export const TAB_LABEL: Record<Category, string> = {
-  breakfast: 'Завтрак', main: 'Основное', salads: 'Салаты',
+  breakfast: 'Завтрак', soups: 'Супы', main: 'Основное', salads: 'Салаты',
   desserts: 'Десерты', snacks: 'Закуски', treats: 'Гадости',
 };
 export const COOK_TIME_LABEL: Record<CookTime, string> = {

@@ -89,7 +89,7 @@ export function Ideas() {
     <header className="screen-header screen-header--row"><h1>Идеи</h1>
       <button className="icon-btn" aria-label="Настройки" onClick={() => navigate('/settings')}><SettingsIcon /></button>
     </header>
-    <Segmented label="Категория" options={IDEA_TABS.map((t) => ({ value: t, label: TAB_LABEL[t], tone: t === 'main' ? 'lunch' : t === 'salads' ? 'dinner' : t }))}
+    <Segmented label="Категория" options={IDEA_TABS.map((t) => ({ value: t, label: TAB_LABEL[t], tone: t === 'main' || t === 'soups' ? 'lunch' : t === 'salads' ? 'dinner' : t }))}
       value={tab} onChange={(t) => { if (busy) return; reset(); sessionTab = t; setTab(t); }} />
     <div className="chip-wrap ideas-filters" aria-label="Фильтры">
       {FILTER_ORDER.map((filter) => <button key={filter} className="pill"

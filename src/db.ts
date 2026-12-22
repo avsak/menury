@@ -1,6 +1,6 @@
 import Dexie, { type Table } from 'dexie';
 import type { MergePlan, ParsedBackup } from './domain/backup';
-import { migrateCollection } from './domain/migration';
+import { migrateCollection, migrateSoups } from './domain/migration';
 import { compareHistory, inferOriginalDate, latestDate, reconcileDish } from './domain/history';
 import type { Dish, HistoryEntry, IdeaTab } from './domain/types';
 
@@ -28,6 +28,13 @@ export class MenuryDB extends Dexie {
       await tx.table('meta').bulkDelete(['syncToken', 'syncGistId', 'syncLastAt']);
     });
     this.version(5).stores({ decisions: null });
+    this.version(6).stores({}).upgrade(async (tx) => {
+      const dishes = tx.table<Dish, string>('dishes');
+      const history = tx.table<HistoryEntry, string>('history');
+      const migrated = migrateSoups(await dishes.toArray(), await history.toArray());
+      await dishes.bulkPut(migrated.dishes);
+      await history.bulkPut(migrated.history);
+    });
   }
 }
 

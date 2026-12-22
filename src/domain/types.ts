@@ -1,6 +1,6 @@
-export const CATEGORIES = ['breakfast', 'main', 'salads', 'desserts', 'snacks', 'treats'] as const;
+export const CATEGORIES = ['breakfast', 'main', 'soups', 'salads', 'desserts', 'snacks', 'treats'] as const;
 export type Category = typeof CATEGORIES[number];
-export const IDEA_TABS = ['breakfast', 'main', 'salads'] as const;
+export const IDEA_TABS = ['breakfast', 'main', 'soups', 'salads'] as const;
 export type IdeaTab = typeof IDEA_TABS[number];
 export type HistoryTab = Category;
 export const FEATURES = ['easy', 'batch', 'light', 'noCook'] as const;

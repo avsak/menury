@@ -112,6 +112,32 @@ describe('local collection', () => {
     expect(await db.history.toArray()).toEqual([first]);
   });
 
+  it('moves existing soups and their journal without changing dates or decision identifiers', async () => {
+    const old = new Dexie('menury');
+    old.version(5).stores({ dishes: 'id', meta: 'key', history: 'id, date, dishId' });
+    await old.open();
+    const soup = { ...dish, name: 'Борщ', categories: ['main', 'breakfast'], lastCookedAt: '2026-12-01', originalCookedAt: '2026-11-01' };
+    const first = { id: 'one', date: '2026-12-01', tab: 'main', dishId: soup.id, dishName: soup.name, order: 1 };
+    const second = { ...first, id: 'two', order: 2 };
+    await old.table('dishes').add(soup);
+    await old.table('history').bulkAdd([first, second]);
+    old.close();
+    await db.open();
+    expect(await db.dishes.get(soup.id)).toEqual({ ...soup, categories: ['soups', 'breakfast'] });
+    const backup = parseBackup(JSON.stringify({ version: 3, dishes: [soup], history: [first, second] }), '2026-12-02', () => 'new');
+    expect(backup.history).toEqual([{ ...first, tab: 'soups' }, { ...second, tab: 'soups' }]);
+    const snapshot = await readCollection();
+    expect(snapshot.history).toEqual(backup.history);
+    await applyMerge(mergeIncoming(snapshot.dishes, backup.dishes, snapshot.history, backup.history));
+    expect(await db.history.count()).toBe(2);
+    await replaceAll(backup.dishes, backup.history);
+    expect(await db.history.count()).toBe(2);
+    await undo('soups');
+    expect(await db.history.toArray()).toEqual([{ ...first, tab: 'soups' }]);
+    await undo('soups');
+    expect((await db.dishes.get(soup.id))?.lastCookedAt).toBe('2026-11-01');
+  });
+
   it('restores a deleted dish with recalculated recency and clears stale undo on replacement', async () => {
     await db.open();
     await saveDish(dish);

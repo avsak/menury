@@ -15,7 +15,7 @@ import { TopBar } from './CoverPicker';
 const PERIOD_LABEL: Record<StatsPeriod, string> = { week: 'Неделя', month: 'Месяц', year: 'Год', all: 'Всё время' };
 const TOP_LIMIT = 10;
 const JOURNAL_DAYS = 14;
-const TONE: Record<Category, string> = { breakfast: 'breakfast', main: 'lunch', salads: 'dinner', desserts: 'treat', snacks: 'breakfast', treats: 'treat' };
+const TONE: Record<Category, string> = { breakfast: 'breakfast', soups: 'lunch', main: 'lunch', salads: 'dinner', desserts: 'treat', snacks: 'breakfast', treats: 'treat' };
 
 export function Stats() {
   const today = useToday();

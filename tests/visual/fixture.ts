@@ -1,7 +1,7 @@
 import type { Category, Dish, HistoryEntry } from '../../src/domain/types';
 
 const mainDishes = [
-  'Борщ', 'Гороховый суп', 'Паста с томатами', 'Плов',
+  'Гречка с мясом', 'Жаркое', 'Паста с томатами', 'Плов',
   'Запечённая рыба с овощами и картофелем', 'Котлеты', 'Рагу', 'Рис с курицей',
 ];
 
@@ -24,6 +24,8 @@ const dishes = [
     features: ['easy', 'batch'],
     lastCookedAt: '2026-12-02',
   })),
+  dish('soup-1', 'Борщ', ['main'], 2, { lastCookedAt: '2026-12-02' }),
+  dish('soup-2', 'Гороховый суп', ['main'], 2),
   dish('breakfast', 'Сырники', ['breakfast', 'desserts'], 8, {
     note: 'Подать со сметаной и ягодами.',
     features: ['easy', 'light'],
@@ -35,7 +37,7 @@ const dishes = [
 ];
 
 const history: HistoryEntry[] = [
-  { id: 'choice-1', date: '2026-12-02', tab: 'main', dishId: 'main-0', dishName: 'Борщ', order: 1 },
+  { id: 'choice-1', date: '2026-12-02', tab: 'main', dishId: 'soup-1', dishName: 'Борщ', order: 1 },
 ];
 
 export const fixture = {
